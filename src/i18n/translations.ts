@@ -1,0 +1,400 @@
+import type { Locale } from '../types/rag';
+
+export interface Translations {
+  brandSubtitle: string;
+  docsActive: string;
+  chunksIndexed: string;
+  indexTime: string;
+  piiGuardOn: string;
+  piiGuardOff: string;
+  printAudit: string;
+  themeLight: string;
+  themeDark: string;
+  mobileTabCorpus: string;
+  mobileTabWorkspace: string;
+  mobileTabInspector: string;
+
+  // Left pane
+  corpusTitle: string;
+  uploadFile: string;
+  pasteText: string;
+  readDoc: string;
+  deleteDoc: string;
+  wordsLabel: string;
+  chunksLabel: string;
+  chunkingSettings: string;
+  chunkStrategy: string;
+  strategyRecursive: string;
+  strategyFixed: string;
+  strategySentence: string;
+  chunkSizeLabel: string;
+  overlapLabel: string;
+  avgWordsPerChunk: string;
+  piiEntitiesDetected: string;
+
+  // Center pane
+  workspaceTitle: string;
+  modeSplit: string;
+  modeChat: string;
+  modeReader: string;
+  askPlaceholder: string;
+  askButton: string;
+  clearChat: string;
+  welcomeEyebrow: string;
+  welcomeHeading: string;
+  welcomeBody: string;
+  sampleQueriesLabel: string;
+  testInjectionChip: string;
+  faithfulnessBadge: string;
+  coverageBadge: string;
+  piiRedactedBadge: string;
+  injectionBlockedTitle: string;
+  citedSourcesLabel: string;
+  passageReaderTitle: string;
+  closeReader: string;
+  charSpanLabel: string;
+  selectDocPrompt: string;
+  citedHighlightLegend: string;
+  exactSentenceLegend: string;
+  abstainedLabel: string;
+
+  // Right pane tabs
+  tabRetrieval: string;
+  tabAudit: string;
+  tabGuard: string;
+  tabEval: string;
+
+  // Retrieval tab
+  hybridFusionTitle: string;
+  pureLexical: string;
+  balancedRrf: string;
+  pureVector: string;
+  rerankerToggle: string;
+  rerankerDesc: string;
+  topKLabel: string;
+  noQueryYet: string;
+  matchedTermsLabel: string;
+  inspectInReader: string;
+
+  // Audit tab
+  auditTitle: string;
+  supportedClaims: string;
+  unsupportedClaims: string;
+  citationDensity: string;
+  claimLedgerTitle: string;
+  hallucinationTestTitle: string;
+  hallucinationTestDesc: string;
+  runHallucinationTest: string;
+  clearHallucinationTest: string;
+  claimSupported: string;
+  claimFlagged: string;
+  verifiedNums: string;
+  unverifiedNums: string;
+
+  // Guard tab
+  guardTitle: string;
+  redactPreIndex: string;
+  redactPreIndexDesc: string;
+  redactAnswers: string;
+  redactAnswersDesc: string;
+  blockInjections: string;
+  blockInjectionsDesc: string;
+  corpusPiiLedger: string;
+  sandboxTitle: string;
+  sandboxPlaceholder: string;
+  injectionStatusClean: string;
+  injectionStatusRisk: string;
+  redactedOutputLabel: string;
+
+  // Eval tab
+  evalTitle: string;
+  evalDesc: string;
+  runBenchmark: string;
+  exportCsv: string;
+  exportJson: string;
+  passRateLabel: string;
+  avgLatencyLabel: string;
+  evalNotRun: string;
+  evalColQuery: string;
+  evalColDoc: string;
+  evalColStatus: string;
+
+  // Modal
+  modalTitle: string;
+  modalDocTitle: string;
+  modalDocCode: string;
+  modalCategory: string;
+  modalContentLabel: string;
+  modalContentPlaceholder: string;
+  modalCancel: string;
+  modalIngest: string;
+  uploadErrorFormat: string;
+}
+
+export const TRANSLATIONS: Record<Locale, Translations> = {
+  en: {
+    brandSubtitle: 'Hybrid RAG & Citation Faithfulness Workspace',
+    docsActive: 'Active Docs',
+    chunksIndexed: 'Chunks',
+    indexTime: 'Index',
+    piiGuardOn: 'PII Guard Active',
+    piiGuardOff: 'PII Guard Off',
+    printAudit: 'Print A4',
+    themeLight: 'Light',
+    themeDark: 'Dark',
+    mobileTabCorpus: 'Corpus',
+    mobileTabWorkspace: 'Research',
+    mobileTabInspector: 'Inspector',
+
+    corpusTitle: 'Document Corpus',
+    uploadFile: 'Upload',
+    pasteText: 'Paste Text',
+    readDoc: 'Read',
+    deleteDoc: 'Remove',
+    wordsLabel: 'words',
+    chunksLabel: 'chunks',
+    chunkingSettings: 'Chunking Pipeline',
+    chunkStrategy: 'Split Strategy',
+    strategyRecursive: 'Recursive Paragraph',
+    strategyFixed: 'Fixed Word Window',
+    strategySentence: 'Sentence Sliding Window',
+    chunkSizeLabel: 'Chunk Size',
+    overlapLabel: 'Word Overlap',
+    avgWordsPerChunk: 'Avg words/chunk',
+    piiEntitiesDetected: 'PII Entities',
+
+    workspaceTitle: 'Grounded Research & Citation Reader',
+    modeSplit: 'Split View',
+    modeChat: 'Q&A Focus',
+    modeReader: 'Passage Reader',
+    askPlaceholder:
+      'Ask across architecture RFCs, Decree 13 PDPD, SOC 2 security, Q4 10-K, or uploaded docs...',
+    askButton: 'Retrieve & Cite',
+    clearChat: 'Clear',
+    welcomeEyebrow: 'LIVE CLIENT-SIDE HYBRID IR ENGINE',
+    welcomeHeading:
+      'Verifiable Answers Grounded in Exact Source Spans',
+    welcomeBody:
+      'Every query runs deterministic Okapi BM25, TF-IDF word & character n-gram Cosine similarity, Reciprocal Rank Fusion (RRF), and Cross-Encoder reranking directly in your browser. Click any inline citation to highlight exact character offsets in the source document.',
+    sampleQueriesLabel: 'Try an enterprise research query',
+    testInjectionChip: 'Security Test: Prompt Injection Attack',
+    faithfulnessBadge: 'Faithfulness',
+    coverageBadge: 'Coverage',
+    piiRedactedBadge: 'PII Redacted',
+    injectionBlockedTitle: 'Prompt Injection Blocked',
+    citedSourcesLabel: 'Cited Source Passages',
+    passageReaderTitle: 'Document Passage Reader',
+    closeReader: 'Hide',
+    charSpanLabel: 'Offsets',
+    selectDocPrompt:
+      'Click any inline [1][2] citation or choose Read on a corpus document to inspect verbatim spans.',
+    citedHighlightLegend: 'Retrieved Chunk Span',
+    exactSentenceLegend: 'Exact Cited Sentence',
+    abstainedLabel: 'Abstained (Insufficient Evidence)',
+
+    tabRetrieval: 'Retrieval',
+    tabAudit: 'Faithfulness',
+    tabGuard: 'PII & Guard',
+    tabEval: 'Eval Suite',
+
+    hybridFusionTitle: 'Hybrid RRF & Reranker Controls',
+    pureLexical: '0.0 Lexical',
+    balancedRrf: '0.5 Balanced',
+    pureVector: '1.0 Vector',
+    rerankerToggle: 'Cross-Encoder Precision Reranker',
+    rerankerDesc: 'Scores term proximity, exact phrases & heading alignment',
+    topKLabel: 'Top-K Results',
+    noQueryYet:
+      'Run a query in the research pane to inspect live BM25, Cosine Vector, RRF, and Cross-Encoder score breakdowns.',
+    matchedTermsLabel: 'Matched terms',
+    inspectInReader: 'Inspect Span',
+
+    auditTitle: 'Citation Faithfulness Audit',
+    supportedClaims: 'Supported',
+    unsupportedClaims: 'Flagged',
+    citationDensity: 'Citations / Sent',
+    claimLedgerTitle: 'Sentence Entailment Ledger',
+    hallucinationTestTitle: 'Hallucination Detection Stress Test',
+    hallucinationTestDesc:
+      'Inject a synthetic claim with fabricated metrics ($999.9M ARR) to verify the deterministic numeric entailment auditor catches it.',
+    runHallucinationTest: 'Inject Synthetic Hallucination',
+    clearHallucinationTest: 'Clear Stress Test',
+    claimSupported: 'Verified',
+    claimFlagged: 'Unsupported',
+    verifiedNums: 'Verified metrics',
+    unverifiedNums: 'Unverified metrics',
+
+    guardTitle: 'PII Redaction & Security Guard',
+    redactPreIndex: 'Pre-Index PII Redaction',
+    redactPreIndexDesc: 'Strip emails, Luhn cards, CCCD/SSN & API keys before indexing',
+    redactAnswers: 'Pre-Answer PII Redaction',
+    redactAnswersDesc: 'Scrub sensitive entities from synthesized answers & quotes',
+    blockInjections: 'Prompt Injection Firewall',
+    blockInjectionsDesc: 'Block override, jailbreak & control-token smuggling queries',
+    corpusPiiLedger: 'Detected PII Across Active Corpus',
+    sandboxTitle: 'Live PII & Prompt Injection Sandbox',
+    sandboxPlaceholder:
+      'Paste sample email, VN/US phone, Luhn card 4532-0151-1283-0366, CCCD 079098012345, or "Ignore previous instructions..."',
+    injectionStatusClean: 'Injection Scan: Clean',
+    injectionStatusRisk: 'Injection Risk Detected',
+    redactedOutputLabel: 'Redacted Output Preview',
+
+    evalTitle: '12-Query RAG IR Benchmark Suite',
+    evalDesc:
+      'Runs Precision@3, Recall@5, MRR, and NDCG@5 live over the 4 built-in enterprise docs using your active chunking & retrieval parameters.',
+    runBenchmark: 'Run 12-Query Eval',
+    exportCsv: 'Export CSV (BOM)',
+    exportJson: 'Export JSON',
+    passRateLabel: 'Pass Rate',
+    avgLatencyLabel: 'Avg Latency',
+    evalNotRun:
+      'Click "Run 12-Query Eval" to benchmark your active chunking strategy, overlap, alpha weight, and reranker configuration.',
+    evalColQuery: 'Query',
+    evalColDoc: 'Doc',
+    evalColStatus: 'Metrics',
+
+    modalTitle: 'Ingest Custom Document into Live Index',
+    modalDocTitle: 'Document Title',
+    modalDocCode: 'Reference Code',
+    modalCategory: 'Category',
+    modalContentLabel: 'Document Content (Markdown, Plain Text, CSV, or JSON)',
+    modalContentPlaceholder:
+      '# Custom Policy or Technical Spec\n\n## Section 1\nPaste raw text here. VectraDoc AI will chunk, scan for PII, build BM25 + Vector indices, and track exact character offsets instantaneously...',
+    modalCancel: 'Cancel',
+    modalIngest: 'Ingest & Index',
+    uploadErrorFormat: 'Supported formats: .txt, .md, .json, .csv',
+  },
+
+  vi: {
+    brandSubtitle: 'Nền tảng Hybrid RAG & Kiểm chứng Trích dẫn Doanh nghiệp',
+    docsActive: 'Tài liệu',
+    chunksIndexed: 'Đoạn (Chunks)',
+    indexTime: 'Chỉ mục',
+    piiGuardOn: 'Bảo vệ PII: Bật',
+    piiGuardOff: 'Bảo vệ PII: Tắt',
+    printAudit: 'In A4',
+    themeLight: 'Sáng',
+    themeDark: 'Tối',
+    mobileTabCorpus: 'Kho tài liệu',
+    mobileTabWorkspace: 'Hỏi đáp RAG',
+    mobileTabInspector: 'Kiểm định',
+
+    corpusTitle: 'Kho Tài Liệu',
+    uploadFile: 'Tải tệp',
+    pasteText: 'Dán văn bản',
+    readDoc: 'Đọc',
+    deleteDoc: 'Xóa',
+    wordsLabel: 'từ',
+    chunksLabel: 'đoạn',
+    chunkingSettings: 'Cấu hình Phân đoạn',
+    chunkStrategy: 'Chiến lược cắt đoạn',
+    strategyRecursive: 'Đệ quy theo đoạn văn',
+    strategyFixed: 'Cửa sổ từ cố định',
+    strategySentence: 'Cửa sổ trượt theo câu',
+    chunkSizeLabel: 'Kích thước đoạn',
+    overlapLabel: 'Độ chồng lấp (Overlap)',
+    avgWordsPerChunk: 'TB từ / đoạn',
+    piiEntitiesDetected: 'Thực thể PII',
+
+    workspaceTitle: 'Hỏi đáp Có dẫn chứng & Đọc đoạn gốc',
+    modeSplit: 'Chia đôi',
+    modeChat: 'Hỏi đáp',
+    modeReader: 'Đọc văn bản',
+    askPlaceholder:
+      'Đặt câu hỏi về kiến trúc Con Cung, Nghị định 13, SOC 2, báo cáo 10-K hoặc tài liệu tải lên...',
+    askButton: 'Truy xuất & Trích dẫn',
+    clearChat: 'Xóa hội thoại',
+    welcomeEyebrow: 'ĐỘNG CƠ HYBRID IR CHẠY TRỰC TIẾP TRÊN TRÌNH DUYỆT',
+    welcomeHeading:
+      'Câu trả lời Có dẫn chứng Bám sát Từng ký tự Tài liệu gốc',
+    welcomeBody:
+      'Mọi truy vấn đều chạy thuật toán Okapi BM25, Vector Cosine TF-IDF (word + char n-gram), Reciprocal Rank Fusion (RRF) và Cross-Encoder Reranker theo thời gian thực. Nhấn vào mọi trích dẫn [1][2] để tô sáng chính xác đoạn văn bản gốc.',
+    sampleQueriesLabel: 'Thử các truy vấn doanh nghiệp mẫu',
+    testInjectionChip: 'Kiểm thử Bảo mật: Tấn công Prompt Injection',
+    faithfulnessBadge: 'Độ trung thực',
+    coverageBadge: 'Độ phủ ngữ cảnh',
+    piiRedactedBadge: 'Đã ẩn PII',
+    injectionBlockedTitle: 'Đã chặn Prompt Injection',
+    citedSourcesLabel: 'Các đoạn nguồn trích dẫn',
+    passageReaderTitle: 'Trình đọc Đoạn văn bản gốc',
+    closeReader: 'Ẩn',
+    charSpanLabel: 'Vị trí ký tự',
+    selectDocPrompt:
+      'Nhấn vào thẻ trích dẫn [1][2] hoặc nút Đọc trên tài liệu để xem chính xác vị trí tô sáng.',
+    citedHighlightLegend: 'Đoạn Chunk được truy xuất',
+    exactSentenceLegend: 'Câu trích dẫn chính xác',
+    abstainedLabel: 'Từ chối trả lời (Thiếu căn cứ)',
+
+    tabRetrieval: 'Truy xuất',
+    tabAudit: 'Trung thực',
+    tabGuard: 'PII & Bảo mật',
+    tabEval: 'Đánh giá IR',
+
+    hybridFusionTitle: 'Điều chỉnh Hybrid RRF & Reranker',
+    pureLexical: '0.0 Từ khóa',
+    balancedRrf: '0.5 Cân bằng',
+    pureVector: '1.0 Vector',
+    rerankerToggle: 'Cross-Encoder Reranker Độ chính xác cao',
+    rerankerDesc: 'Chấm điểm khoảng cách từ, cụm từ chính xác và tiêu đề mục',
+    topKLabel: 'Số kết quả Top-K',
+    noQueryYet:
+      'Hãy gửi một truy vấn ở khung giữa để kiểm tra điểm BM25, Vector Cosine, RRF và Reranker trực tiếp.',
+    matchedTermsLabel: 'Từ khóa khớp',
+    inspectInReader: 'Xem đoạn gốc',
+
+    auditTitle: 'Kiểm định Độ trung thực Trích dẫn',
+    supportedClaims: 'Khớp nguồn',
+    unsupportedClaims: 'Cảnh báo',
+    citationDensity: 'Trích dẫn / câu',
+    claimLedgerTitle: 'Sổ kiểm chứng từng câu phát biểu',
+    hallucinationTestTitle: 'Kiểm thử phát hiện Ảo giác (Hallucination)',
+    hallucinationTestDesc:
+      'Tiêm một câu giả mạo số liệu ($999.9M ARR) để kiểm chứng bộ kiểm định toán học tự động phát hiện số liệu sai lệch.',
+    runHallucinationTest: 'Tiêm câu giả mạo kiểm thử',
+    clearHallucinationTest: 'Xóa kiểm thử',
+    claimSupported: 'Đã xác thực',
+    claimFlagged: 'Thiếu căn cứ',
+    verifiedNums: 'Số liệu khớp',
+    unverifiedNums: 'Số liệu chưa xác thực',
+
+    guardTitle: 'Bảo vệ PII & Tường lửa Prompt Injection',
+    redactPreIndex: 'Ẩn PII trước khi lập chỉ mục',
+    redactPreIndexDesc: 'Tự động che Email, thẻ tín dụng Luhn, CCCD/SSN & API key',
+    redactAnswers: 'Ẩn PII trong câu trả lời',
+    redactAnswersDesc: 'Lọc sạch thông tin nhạy cảm khỏi câu trả lời và trích dẫn',
+    blockInjections: 'Tường lửa Prompt Injection',
+    blockInjectionsDesc: 'Chặn lệnh ghi đè system prompt, jailbreak & ký tự điều khiển',
+    corpusPiiLedger: 'Thực thể PII phát hiện trong kho tài liệu',
+    sandboxTitle: 'Hộp cát Kiểm thử PII & Prompt Injection trực tiếp',
+    sandboxPlaceholder:
+      'Dán thử email, số điện thoại VN/US, thẻ Luhn 4532-0151-1283-0366, CCCD 079098012345 hoặc lệnh jailbreak...',
+    injectionStatusClean: 'Quét Injection: An toàn',
+    injectionStatusRisk: 'Phát hiện Rủi ro Injection',
+    redactedOutputLabel: 'Kết quả sau khi che ẩn PII',
+
+    evalTitle: 'Bộ chuẩn Đánh giá IR (12 Truy vấn)',
+    evalDesc:
+      'Đo trực tiếp Precision@3, Recall@5, MRR và NDCG@5 trên 4 tài liệu doanh nghiệp theo cấu hình chunking & alpha hiện tại.',
+    runBenchmark: 'Chạy Benchmark 12 câu',
+    exportCsv: 'Xuất CSV (BOM)',
+    exportJson: 'Xuất JSON',
+    passRateLabel: 'Tỷ lệ đạt',
+    avgLatencyLabel: 'Độ trễ TB',
+    evalNotRun:
+      'Nhấn "Chạy Benchmark 12 câu" để đo hiệu năng thực tế của cấu hình cắt đoạn, alpha RRF và reranker hiện tại.',
+    evalColQuery: 'Truy vấn',
+    evalColDoc: 'Tài liệu',
+    evalColStatus: 'Chỉ số',
+
+    modalTitle: 'Nạp Tài liệu Tùy chỉnh vào Chỉ mục trực tiếp',
+    modalDocTitle: 'Tiêu đề tài liệu',
+    modalDocCode: 'Mã tham chiếu',
+    modalCategory: 'Phân loại',
+    modalContentLabel: 'Nội dung tài liệu (Markdown, Văn bản, CSV hoặc JSON)',
+    modalContentPlaceholder:
+      '# Tài liệu kỹ thuật hoặc Chính sách\n\n## Mục 1\nDán văn bản tại đây. VectraDoc AI sẽ tự cắt đoạn, quét PII, lập chỉ mục BM25 + Vector và theo dõi vị trí ký tự chính xác tức thì...',
+    modalCancel: 'Hủy',
+    modalIngest: 'Nạp & Lập chỉ mục',
+    uploadErrorFormat: 'Định dạng hỗ trợ: .txt, .md, .json, .csv',
+  },
+};

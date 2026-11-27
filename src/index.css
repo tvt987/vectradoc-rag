@@ -1,0 +1,154 @@
+@import "tailwindcss";
+
+:root {
+  --bg-paper: #FBF9F5;
+  --bg-sidebar: #F3EFE7;
+  --bg-sheet: #FFFFFF;
+  --bg-subtle: #F7F3EB;
+  --bg-hover: #EDE7DC;
+  --ink-primary: #1C1917;
+  --ink-secondary: #44403C;
+  --ink-muted: #78716C;
+  --border-hairline: #E4DDD2;
+  --border-strong: #D2C8B8;
+
+  --accent-burgundy: #9B2C2C;
+  --accent-burgundy-hover: #7F1D1D;
+  --accent-burgundy-soft: #FDF2F2;
+  --accent-burgundy-border: #F2CCCC;
+
+  --accent-forest: #1B4332;
+  --accent-forest-soft: #ECFDF5;
+  --accent-forest-border: #B7E4C7;
+
+  --highlight-chunk-bg: #FEF3C7;
+  --highlight-chunk-border: #F59E0B;
+  --highlight-sentence-bg: #FDE68A;
+  --highlight-sentence-ink: #1C1917;
+
+  --font-serif: 'Newsreader', Georgia, Cambria, 'Times New Roman', serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+[data-theme="dark"] {
+  --bg-paper: #171513;
+  --bg-sidebar: #1E1B18;
+  --bg-sheet: #24211D;
+  --bg-subtle: #2A2621;
+  --bg-hover: #322D27;
+  --ink-primary: #F5F2EB;
+  --ink-secondary: #D6D0C6;
+  --ink-muted: #A39B90;
+  --border-hairline: #342F29;
+  --border-strong: #474038;
+
+  --accent-burgundy: #E57373;
+  --accent-burgundy-hover: #EF9A9A;
+  --accent-burgundy-soft: rgba(155, 44, 44, 0.22);
+  --accent-burgundy-border: rgba(229, 115, 115, 0.4);
+
+  --accent-forest: #6EE7B7;
+  --accent-forest-soft: rgba(27, 67, 50, 0.4);
+  --accent-forest-border: rgba(110, 231, 183, 0.35);
+
+  --highlight-chunk-bg: rgba(217, 119, 6, 0.2);
+  --highlight-chunk-border: #D97706;
+  --highlight-sentence-bg: rgba(245, 158, 11, 0.36);
+  --highlight-sentence-ink: #FFFBEB;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-paper);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+.font-editorial {
+  font-family: var(--font-serif);
+}
+
+.font-mono-code {
+  font-family: var(--font-mono);
+}
+
+/* Refined warm scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-muted);
+}
+
+/* Range slider styling matching warm burgundy editorial palette */
+input[type="range"].editorial-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--border-strong);
+  outline: none;
+}
+
+input[type="range"].editorial-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--accent-burgundy);
+  border: 2px solid var(--bg-sheet);
+  box-shadow: 0 1px 3px rgba(28, 25, 23, 0.25);
+  cursor: pointer;
+}
+
+input[type="range"].editorial-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--accent-burgundy);
+  border: 2px solid var(--bg-sheet);
+  box-shadow: 0 1px 3px rgba(28, 25, 23, 0.25);
+  cursor: pointer;
+}
+
+/* A4 Print Stylesheet for clean client audit export */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 14mm;
+  }
+  body {
+    background: #FFFFFF !important;
+    color: #1C1917 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-expand {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    width: 100% !important;
+  }
+}

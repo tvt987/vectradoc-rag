@@ -1,4 +1,4 @@
-"""VectraDoc AI Enterprise v2.0 — Production FastAPI Service."""
+"""VectraDoc AI Enterprise v3.0 — Production FastAPI Service."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import time
 import uuid
 from datetime import date
 
-from fastapi import FastAPI, status
+from fastapi import FastAPI, Query, status
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import __version__
@@ -25,24 +25,37 @@ from .engines import (
     synthesize_grounded_answer,
 )
 from .schemas import (
+    ChunkEvalRequest,
+    ChunkEvalResponse,
     CitationSpan,
     ClaimAuditModel,
     DocumentListResponse,
     DocumentSummary,
+    EntityCategory,
     EvalQueryResultModel,
     EvalReportResponse,
     EvalRequest,
+    FaithfulnessRequest,
+    FaithfulnessResponse,
     HealthResponse,
     IngestRequest,
     IngestResponse,
     InjectionDetectionModel,
     InjectionScanModel,
+    KnowledgeGraphResponse,
     PiiFindingModel,
     PiiScanRequest,
     PiiScanResponse,
     QueryRequest,
     QueryResponse,
     RetrievedChunkScore,
+)
+from .v3_engines import (
+    ContextSpanInput,
+    extract_knowledge_graph,
+    judge_answer_faithfulness,
+    retrieved_chunks_to_context_inputs,
+    run_chunk_eval,
 )
 
 
@@ -159,9 +172,10 @@ app = FastAPI(
     title="VectraDoc AI Enterprise API",
     version=__version__,
     description=(
-        "Enterprise Hybrid RAG & Citation Faithfulness backend providing Okapi BM25 + "
+        "Enterprise Hybrid RAG & Citation Faithfulness v3.0 backend providing Okapi BM25 + "
         "TF-IDF N-Gram Cosine + Reciprocal Rank Fusion (RRF), Cross-Encoder Precision "
-        "Reranking, Luhn/Regex PII Redaction, Prompt Injection Firewall, and 12-Query IR Evaluation."
+        "Reranking, Live Chunking Parameter & Eval Impact Lab, Multi-Document Knowledge Graph, "
+        "Sentence-Level Faithfulness Judge, Luhn/Regex PII Redaction, and Prompt Injection Firewall."
     ),
 )
 
@@ -227,6 +241,9 @@ def health_check() -> HealthResponse:
             "luhn-pii-guard",
             "prompt-injection-firewall",
             "ir-eval-harness",
+            "knowledge-graph-extractor",
+            "chunking-eval-lab",
+            "sentence-faithfulness-judge",
         ],
     )
 
@@ -386,3 +403,87 @@ def scan_pii_endpoint(payload: PiiScanRequest) -> PiiScanResponse:
         counts_by_type=pii.counts_by_type,
         injection_report=_to_injection_model(inj),
     )
+
+
+@app.post(
+    "/api/v1/rag/chunk-eval",
+    response_model=ChunkEvalResponse,
+    tags=["RAG Lab v3.0"],
+)
+def chunk_eval_endpoint(payload: ChunkEvalRequest | None = None) -> ChunkEvalResponse:
+    """Evaluate custom character-budget chunk_size (160-720) & overlap (0-140) against 12 golden queries."""
+    req = payload or ChunkEvalRequest()
+    report = run_chunk_eval(
+        store.documents,
+        EVAL_DATASET_12,
+        strategy=req.strategy,
+        chunk_size=req.chunk_size,
+        overlap=req.overlap,
+        alpha=req.alpha,
+        top_k=req.top_k,
+        enable_reranker=req.enable_reranker,
+        baseline_strategy=req.baseline_strategy,
+        baseline_chunk_size=req.baseline_chunk_size,
+        baseline_overlap=req.baseline_overlap,
+    )
+    return ChunkEvalResponse(**report)
+
+
+@app.post(
+    "/api/v1/rag/faithfulness",
+    response_model=FaithfulnessResponse,
+    tags=["RAG Lab v3.0"],
+)
+def faithfulness_judge_endpoint(payload: FaithfulnessRequest) -> FaithfulnessResponse:
+    """Evaluate sentence-level claim grounding & hallucination risk against top-K context spans."""
+    if payload.chunks is not None:
+        ctx_spans = [
+            ContextSpanInput(
+                chunk_id=c.chunk_id,
+                doc_id=c.doc_id,
+                doc_code=c.doc_code,
+                heading=c.heading,
+                text=c.text,
+                start_offset=c.start_offset,
+                end_offset=c.end_offset or (c.start_offset + len(c.text)),
+            )
+            for c in payload.chunks
+        ]
+    else:
+        search_q = payload.query or payload.answer
+        retrieved, _, _ = retrieve_hybrid(
+            store.index,
+            search_q,
+            alpha=0.5,
+            top_k=payload.top_k,
+            enable_reranker=True,
+        )
+        ctx_spans = retrieved_chunks_to_context_inputs(retrieved)
+
+    report = judge_answer_faithfulness(
+        payload.answer,
+        ctx_spans,
+        sentences=payload.sentences,
+    )
+    return FaithfulnessResponse(**report)
+
+
+@app.get(
+    "/api/v1/rag/knowledge-graph",
+    response_model=KnowledgeGraphResponse,
+    tags=["RAG Lab v3.0"],
+)
+def knowledge_graph_endpoint(
+    category: EntityCategory | None = Query(default=None),
+    cross_doc_only: bool = Query(default=False),
+    entity_id: str | None = Query(default=None),
+) -> KnowledgeGraphResponse:
+    """Extract multi-document entity-document knowledge graph with co-occurrence edges and chunk excerpts."""
+    payload = extract_knowledge_graph(
+        store.documents,
+        store.chunks,
+        category=category,
+        cross_doc_only=cross_doc_only,
+        entity_id=entity_id,
+    )
+    return KnowledgeGraphResponse(**payload)

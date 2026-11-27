@@ -1,12 +1,15 @@
-"""Strict Pydantic v2 schemas for VectraDoc AI Enterprise v2.0 FastAPI service."""
+"""Strict Pydantic v2 schemas for VectraDoc AI Enterprise v3.0 FastAPI service."""
 
 from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 ChunkingStrategy = Literal["recursive-paragraph", "fixed-word", "sentence-window"]
+ChunkLabStrategy = Literal["fixed-window", "sentence-semantic"]
+FaithfulnessVerdict = Literal["SUPPORTED", "PARTIAL", "UNSUPPORTED"]
+EntityCategory = Literal["security", "compliance", "architecture", "finance", "ai-rag"]
 DocumentCategory = Literal["architecture", "compliance", "security", "finance", "custom"]
 PiiEntityType = Literal[
     "EMAIL",
@@ -25,7 +28,7 @@ class HealthResponse(BaseModel):
 
     status: Literal["ok"] = "ok"
     service: str = "vectradoc-api"
-    version: str = "2.0.0"
+    version: str = "3.0.0"
     active_documents: int
     total_chunks: int
     index_latency_ms: float
@@ -263,3 +266,256 @@ class PiiScanResponse(BaseModel):
     findings: list[PiiFindingModel]
     counts_by_type: dict[PiiEntityType, int]
     injection_report: InjectionScanModel
+
+
+# ---------------------------------------------------------------------------
+# v3.0 Schemas: Chunking Eval Lab, Sentence Faithfulness Judge & Knowledge Graph
+# ---------------------------------------------------------------------------
+
+
+class ChunkEvalRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    strategy: ChunkLabStrategy = Field(
+        default="sentence-semantic",
+        description="Character-budget chunking strategy: fixed-window or sentence-semantic",
+    )
+    chunk_size: int = Field(
+        default=440,
+        ge=160,
+        le=720,
+        description="Chunk size budget in characters (160-720)",
+    )
+    overlap: int = Field(
+        default=60,
+        ge=0,
+        le=140,
+        description="Overlap between adjacent chunks in characters (0-140)",
+    )
+    alpha: float = Field(default=0.5, ge=0.0, le=1.0)
+    top_k: int = Field(default=5, ge=3, le=15)
+    enable_reranker: bool = Field(default=True)
+    baseline_strategy: ChunkLabStrategy = Field(default="sentence-semantic")
+    baseline_chunk_size: int = Field(default=440, ge=160, le=720)
+    baseline_overlap: int = Field(default=60, ge=0, le=140)
+
+    @model_validator(mode="after")
+    def validate_overlap_lt_chunk_size(self) -> "ChunkEvalRequest":
+        if self.overlap >= self.chunk_size:
+            raise ValueError("overlap must be strictly smaller than chunk_size")
+        if self.baseline_overlap >= self.baseline_chunk_size:
+            raise ValueError("baseline_overlap must be strictly smaller than baseline_chunk_size")
+        return self
+
+
+class ChunkRibbonItemModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    chunk_id: str
+    doc_id: str
+    doc_code: str
+    chunk_index: int
+    heading: str
+    start_offset: int
+    end_offset: int
+    char_length: int
+    token_count: int
+    overlap_with_prev_chars: int
+    start_pct: float
+    width_pct: float
+
+
+class DocChunkRibbonModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    doc_id: str
+    doc_code: str
+    doc_title: str
+    total_chars: int
+    total_chunks: int
+    avg_tokens: float
+    segments: list[ChunkRibbonItemModel]
+
+
+class ChunkEvalDeltasModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    total_chunks_delta: int
+    avg_tokens_delta: float
+    recall_at_5_delta: float
+    mrr_delta: float
+    ndcg_at_5_delta: float
+    precision_at_3_delta: float
+
+
+class ChunkEvalResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    strategy: ChunkLabStrategy
+    chunk_size: int
+    overlap: int
+    total_chunks: int
+    avg_tokens_per_chunk: float
+    avg_chars_per_chunk: float
+    total_queries: int
+    passed_queries: int
+    pass_rate: float
+    precision_at_3: float
+    recall_at_5: float
+    mrr: float
+    ndcg_at_5: float
+    chunking_latency_ms: float
+    eval_latency_ms: float
+    deltas: ChunkEvalDeltasModel
+    ribbons: list[DocChunkRibbonModel]
+    results: list[EvalQueryResultModel]
+
+
+class FaithfulnessContextChunk(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    chunk_id: str = Field(..., min_length=1)
+    doc_id: str = Field(default="custom-doc")
+    doc_code: str = Field(default="CTX")
+    heading: str = Field(default="Context Span")
+    text: str = Field(..., min_length=1)
+    start_offset: int = Field(default=0, ge=0)
+    end_offset: int = Field(default=0, ge=0)
+
+
+class FaithfulnessRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    answer: str = Field(..., min_length=1, max_length=20_000)
+    sentences: list[str] | None = Field(
+        default=None,
+        description="Optional explicit sentence list; if omitted, answer is split deterministically",
+    )
+    query: str | None = Field(
+        default=None,
+        max_length=2000,
+        description="Optional query to auto-retrieve top-K chunks when explicit chunks are omitted",
+    )
+    chunks: list[FaithfulnessContextChunk] | None = Field(
+        default=None,
+        description="Optional explicit top-K retrieved chunk spans for grounding verification",
+    )
+    top_k: int = Field(default=5, ge=1, le=15)
+
+
+class EvidenceSpanModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    chunk_id: str
+    doc_id: str
+    doc_code: str
+    heading: str
+    start_offset: int
+    end_offset: int
+    sentence_start_offset: int
+    sentence_end_offset: int
+    quote: str
+    overlap_ratio: float
+
+
+class SentenceFaithfulnessModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sentence_index: int
+    sentence: str
+    verdict: FaithfulnessVerdict
+    badge_label: str
+    score: int = Field(..., ge=0, le=100)
+    lexical_overlap: int = Field(..., ge=0, le=100)
+    numeric_score: int = Field(..., ge=0, le=100)
+    entity_score: int = Field(..., ge=0, le=100)
+    verified_numbers: list[str]
+    unverified_numbers: list[str]
+    verified_entities: list[str]
+    unverified_entities: list[str]
+    best_evidence: EvidenceSpanModel | None
+    rationale: str
+
+
+class FaithfulnessResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    overall_score: int = Field(..., ge=0, le=100)
+    overall_verdict: FaithfulnessVerdict
+    supported_count: int
+    partial_count: int
+    unsupported_count: int
+    hallucination_risk_detected: bool
+    sentences: list[SentenceFaithfulnessModel]
+    latency_ms: float
+
+
+class GraphExcerptModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    chunk_id: str
+    doc_id: str
+    doc_code: str
+    doc_title: str
+    heading: str
+    start_offset: int
+    end_offset: int
+    match_text: str
+    quote: str
+
+
+class GraphDocumentNodeModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    doc_id: str
+    code: str
+    title: str
+    category: DocumentCategory
+    entity_count: int
+    mention_count: int
+
+
+class GraphEntityNodeModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    label: str
+    category: EntityCategory
+    doc_count: int
+    mention_count: int
+    is_cross_doc: bool
+    connected_doc_ids: list[str]
+    connected_doc_codes: list[str]
+    co_occurring_entity_ids: list[str]
+    excerpts: list[GraphExcerptModel]
+
+
+class GraphEdgeModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    source: str
+    target: str
+    kind: Literal["doc-entity", "entity-entity"]
+    weight: int
+    shared_chunk_ids: list[str]
+
+
+class KnowledgeGraphStatsModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    total_documents: int
+    total_entities: int
+    cross_doc_entities: int
+    total_edges: int
+    latency_ms: float
+
+
+class KnowledgeGraphResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    document_nodes: list[GraphDocumentNodeModel]
+    entity_nodes: list[GraphEntityNodeModel]
+    edges: list[GraphEdgeModel]
+    stats: KnowledgeGraphStatsModel

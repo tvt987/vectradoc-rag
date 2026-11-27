@@ -1,10 +1,11 @@
-openapi: 3.1.0
+﻿openapi: 3.1.0
 info:
   title: VectraDoc AI Enterprise API
-  description: Enterprise Hybrid RAG & Citation Faithfulness backend providing Okapi BM25 + TF-IDF N-Gram
-    Cosine + Reciprocal Rank Fusion (RRF), Cross-Encoder Precision Reranking, Luhn/Regex PII Redaction,
-    Prompt Injection Firewall, and 12-Query IR Evaluation.
-  version: 2.0.0
+  description: Enterprise Hybrid RAG & Citation Faithfulness v3.0 backend providing Okapi BM25 + TF-IDF
+    N-Gram Cosine + Reciprocal Rank Fusion (RRF), Cross-Encoder Precision Reranking, Live Chunking Parameter
+    & Eval Impact Lab, Multi-Document Knowledge Graph, Sentence-Level Faithfulness Judge, Luhn/Regex PII
+    Redaction, and Prompt Injection Firewall.
+  version: 3.0.0
 paths:
   /health:
     get:
@@ -143,8 +144,345 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/rag/chunk-eval:
+    post:
+      tags:
+      - RAG Lab v3.0
+      summary: Chunk Eval Endpoint
+      description: Evaluate custom character-budget chunk_size (160-720) & overlap (0-140) against 12
+        golden queries.
+      operationId: chunk_eval_endpoint_api_v1_rag_chunk_eval_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              anyOf:
+              - $ref: '#/components/schemas/ChunkEvalRequest'
+              - type: 'null'
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChunkEvalResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/rag/faithfulness:
+    post:
+      tags:
+      - RAG Lab v3.0
+      summary: Faithfulness Judge Endpoint
+      description: Evaluate sentence-level claim grounding & hallucination risk against top-K context
+        spans.
+      operationId: faithfulness_judge_endpoint_api_v1_rag_faithfulness_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FaithfulnessRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FaithfulnessResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/rag/knowledge-graph:
+    get:
+      tags:
+      - RAG Lab v3.0
+      summary: Knowledge Graph Endpoint
+      description: Extract multi-document entity-document knowledge graph with co-occurrence edges and
+        chunk excerpts.
+      operationId: knowledge_graph_endpoint_api_v1_rag_knowledge_graph_get
+      parameters:
+      - name: category
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - security
+            - compliance
+            - architecture
+            - finance
+            - ai-rag
+            type: string
+          - type: 'null'
+          title: Category
+      - name: cross_doc_only
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Cross Doc Only
+      - name: entity_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Entity Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeGraphResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
 components:
   schemas:
+    ChunkEvalDeltasModel:
+      properties:
+        total_chunks_delta:
+          type: integer
+          title: Total Chunks Delta
+        avg_tokens_delta:
+          type: number
+          title: Avg Tokens Delta
+        recall_at_5_delta:
+          type: number
+          title: Recall At 5 Delta
+        mrr_delta:
+          type: number
+          title: Mrr Delta
+        ndcg_at_5_delta:
+          type: number
+          title: Ndcg At 5 Delta
+        precision_at_3_delta:
+          type: number
+          title: Precision At 3 Delta
+      additionalProperties: false
+      type: object
+      required:
+      - total_chunks_delta
+      - avg_tokens_delta
+      - recall_at_5_delta
+      - mrr_delta
+      - ndcg_at_5_delta
+      - precision_at_3_delta
+      title: ChunkEvalDeltasModel
+    ChunkEvalRequest:
+      properties:
+        strategy:
+          type: string
+          enum:
+          - fixed-window
+          - sentence-semantic
+          title: Strategy
+          description: 'Character-budget chunking strategy: fixed-window or sentence-semantic'
+          default: sentence-semantic
+        chunk_size:
+          type: integer
+          maximum: 720.0
+          minimum: 160.0
+          title: Chunk Size
+          description: Chunk size budget in characters (160-720)
+          default: 440
+        overlap:
+          type: integer
+          maximum: 140.0
+          minimum: 0.0
+          title: Overlap
+          description: Overlap between adjacent chunks in characters (0-140)
+          default: 60
+        alpha:
+          type: number
+          maximum: 1.0
+          minimum: 0.0
+          title: Alpha
+          default: 0.5
+        top_k:
+          type: integer
+          maximum: 15.0
+          minimum: 3.0
+          title: Top K
+          default: 5
+        enable_reranker:
+          type: boolean
+          title: Enable Reranker
+          default: true
+        baseline_strategy:
+          type: string
+          enum:
+          - fixed-window
+          - sentence-semantic
+          title: Baseline Strategy
+          default: sentence-semantic
+        baseline_chunk_size:
+          type: integer
+          maximum: 720.0
+          minimum: 160.0
+          title: Baseline Chunk Size
+          default: 440
+        baseline_overlap:
+          type: integer
+          maximum: 140.0
+          minimum: 0.0
+          title: Baseline Overlap
+          default: 60
+      additionalProperties: false
+      type: object
+      title: ChunkEvalRequest
+    ChunkEvalResponse:
+      properties:
+        strategy:
+          type: string
+          enum:
+          - fixed-window
+          - sentence-semantic
+          title: Strategy
+        chunk_size:
+          type: integer
+          title: Chunk Size
+        overlap:
+          type: integer
+          title: Overlap
+        total_chunks:
+          type: integer
+          title: Total Chunks
+        avg_tokens_per_chunk:
+          type: number
+          title: Avg Tokens Per Chunk
+        avg_chars_per_chunk:
+          type: number
+          title: Avg Chars Per Chunk
+        total_queries:
+          type: integer
+          title: Total Queries
+        passed_queries:
+          type: integer
+          title: Passed Queries
+        pass_rate:
+          type: number
+          title: Pass Rate
+        precision_at_3:
+          type: number
+          title: Precision At 3
+        recall_at_5:
+          type: number
+          title: Recall At 5
+        mrr:
+          type: number
+          title: Mrr
+        ndcg_at_5:
+          type: number
+          title: Ndcg At 5
+        chunking_latency_ms:
+          type: number
+          title: Chunking Latency Ms
+        eval_latency_ms:
+          type: number
+          title: Eval Latency Ms
+        deltas:
+          $ref: '#/components/schemas/ChunkEvalDeltasModel'
+        ribbons:
+          items:
+            $ref: '#/components/schemas/DocChunkRibbonModel'
+          type: array
+          title: Ribbons
+        results:
+          items:
+            $ref: '#/components/schemas/EvalQueryResultModel'
+          type: array
+          title: Results
+      additionalProperties: false
+      type: object
+      required:
+      - strategy
+      - chunk_size
+      - overlap
+      - total_chunks
+      - avg_tokens_per_chunk
+      - avg_chars_per_chunk
+      - total_queries
+      - passed_queries
+      - pass_rate
+      - precision_at_3
+      - recall_at_5
+      - mrr
+      - ndcg_at_5
+      - chunking_latency_ms
+      - eval_latency_ms
+      - deltas
+      - ribbons
+      - results
+      title: ChunkEvalResponse
+    ChunkRibbonItemModel:
+      properties:
+        chunk_id:
+          type: string
+          title: Chunk Id
+        doc_id:
+          type: string
+          title: Doc Id
+        doc_code:
+          type: string
+          title: Doc Code
+        chunk_index:
+          type: integer
+          title: Chunk Index
+        heading:
+          type: string
+          title: Heading
+        start_offset:
+          type: integer
+          title: Start Offset
+        end_offset:
+          type: integer
+          title: End Offset
+        char_length:
+          type: integer
+          title: Char Length
+        token_count:
+          type: integer
+          title: Token Count
+        overlap_with_prev_chars:
+          type: integer
+          title: Overlap With Prev Chars
+        start_pct:
+          type: number
+          title: Start Pct
+        width_pct:
+          type: number
+          title: Width Pct
+      additionalProperties: false
+      type: object
+      required:
+      - chunk_id
+      - doc_id
+      - doc_code
+      - chunk_index
+      - heading
+      - start_offset
+      - end_offset
+      - char_length
+      - token_count
+      - overlap_with_prev_chars
+      - start_pct
+      - width_pct
+      title: ChunkRibbonItemModel
     CitationSpan:
       properties:
         citation_number:
@@ -257,6 +595,42 @@ components:
       - supported
       - reason
       title: ClaimAuditModel
+    DocChunkRibbonModel:
+      properties:
+        doc_id:
+          type: string
+          title: Doc Id
+        doc_code:
+          type: string
+          title: Doc Code
+        doc_title:
+          type: string
+          title: Doc Title
+        total_chars:
+          type: integer
+          title: Total Chars
+        total_chunks:
+          type: integer
+          title: Total Chunks
+        avg_tokens:
+          type: number
+          title: Avg Tokens
+        segments:
+          items:
+            $ref: '#/components/schemas/ChunkRibbonItemModel'
+          type: array
+          title: Segments
+      additionalProperties: false
+      type: object
+      required:
+      - doc_id
+      - doc_code
+      - doc_title
+      - total_chars
+      - total_chunks
+      - avg_tokens
+      - segments
+      title: DocChunkRibbonModel
     DocumentListResponse:
       properties:
         total_documents:
@@ -522,6 +896,354 @@ components:
       additionalProperties: false
       type: object
       title: EvalRequest
+    EvidenceSpanModel:
+      properties:
+        chunk_id:
+          type: string
+          title: Chunk Id
+        doc_id:
+          type: string
+          title: Doc Id
+        doc_code:
+          type: string
+          title: Doc Code
+        heading:
+          type: string
+          title: Heading
+        start_offset:
+          type: integer
+          title: Start Offset
+        end_offset:
+          type: integer
+          title: End Offset
+        sentence_start_offset:
+          type: integer
+          title: Sentence Start Offset
+        sentence_end_offset:
+          type: integer
+          title: Sentence End Offset
+        quote:
+          type: string
+          title: Quote
+        overlap_ratio:
+          type: number
+          title: Overlap Ratio
+      additionalProperties: false
+      type: object
+      required:
+      - chunk_id
+      - doc_id
+      - doc_code
+      - heading
+      - start_offset
+      - end_offset
+      - sentence_start_offset
+      - sentence_end_offset
+      - quote
+      - overlap_ratio
+      title: EvidenceSpanModel
+    FaithfulnessContextChunk:
+      properties:
+        chunk_id:
+          type: string
+          minLength: 1
+          title: Chunk Id
+        doc_id:
+          type: string
+          title: Doc Id
+          default: custom-doc
+        doc_code:
+          type: string
+          title: Doc Code
+          default: CTX
+        heading:
+          type: string
+          title: Heading
+          default: Context Span
+        text:
+          type: string
+          minLength: 1
+          title: Text
+        start_offset:
+          type: integer
+          minimum: 0.0
+          title: Start Offset
+          default: 0
+        end_offset:
+          type: integer
+          minimum: 0.0
+          title: End Offset
+          default: 0
+      additionalProperties: false
+      type: object
+      required:
+      - chunk_id
+      - text
+      title: FaithfulnessContextChunk
+    FaithfulnessRequest:
+      properties:
+        answer:
+          type: string
+          maxLength: 20000
+          minLength: 1
+          title: Answer
+        sentences:
+          anyOf:
+          - items:
+              type: string
+            type: array
+          - type: 'null'
+          title: Sentences
+          description: Optional explicit sentence list; if omitted, answer is split deterministically
+        query:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Query
+          description: Optional query to auto-retrieve top-K chunks when explicit chunks are omitted
+        chunks:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/FaithfulnessContextChunk'
+            type: array
+          - type: 'null'
+          title: Chunks
+          description: Optional explicit top-K retrieved chunk spans for grounding verification
+        top_k:
+          type: integer
+          maximum: 15.0
+          minimum: 1.0
+          title: Top K
+          default: 5
+      additionalProperties: false
+      type: object
+      required:
+      - answer
+      title: FaithfulnessRequest
+    FaithfulnessResponse:
+      properties:
+        overall_score:
+          type: integer
+          maximum: 100.0
+          minimum: 0.0
+          title: Overall Score
+        overall_verdict:
+          type: string
+          enum:
+          - SUPPORTED
+          - PARTIAL
+          - UNSUPPORTED
+          title: Overall Verdict
+        supported_count:
+          type: integer
+          title: Supported Count
+        partial_count:
+          type: integer
+          title: Partial Count
+        unsupported_count:
+          type: integer
+          title: Unsupported Count
+        hallucination_risk_detected:
+          type: boolean
+          title: Hallucination Risk Detected
+        sentences:
+          items:
+            $ref: '#/components/schemas/SentenceFaithfulnessModel'
+          type: array
+          title: Sentences
+        latency_ms:
+          type: number
+          title: Latency Ms
+      additionalProperties: false
+      type: object
+      required:
+      - overall_score
+      - overall_verdict
+      - supported_count
+      - partial_count
+      - unsupported_count
+      - hallucination_risk_detected
+      - sentences
+      - latency_ms
+      title: FaithfulnessResponse
+    GraphDocumentNodeModel:
+      properties:
+        id:
+          type: string
+          title: Id
+        doc_id:
+          type: string
+          title: Doc Id
+        code:
+          type: string
+          title: Code
+        title:
+          type: string
+          title: Title
+        category:
+          type: string
+          enum:
+          - architecture
+          - compliance
+          - security
+          - finance
+          - custom
+          title: Category
+        entity_count:
+          type: integer
+          title: Entity Count
+        mention_count:
+          type: integer
+          title: Mention Count
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - doc_id
+      - code
+      - title
+      - category
+      - entity_count
+      - mention_count
+      title: GraphDocumentNodeModel
+    GraphEdgeModel:
+      properties:
+        id:
+          type: string
+          title: Id
+        source:
+          type: string
+          title: Source
+        target:
+          type: string
+          title: Target
+        kind:
+          type: string
+          enum:
+          - doc-entity
+          - entity-entity
+          title: Kind
+        weight:
+          type: integer
+          title: Weight
+        shared_chunk_ids:
+          items:
+            type: string
+          type: array
+          title: Shared Chunk Ids
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - source
+      - target
+      - kind
+      - weight
+      - shared_chunk_ids
+      title: GraphEdgeModel
+    GraphEntityNodeModel:
+      properties:
+        id:
+          type: string
+          title: Id
+        label:
+          type: string
+          title: Label
+        category:
+          type: string
+          enum:
+          - security
+          - compliance
+          - architecture
+          - finance
+          - ai-rag
+          title: Category
+        doc_count:
+          type: integer
+          title: Doc Count
+        mention_count:
+          type: integer
+          title: Mention Count
+        is_cross_doc:
+          type: boolean
+          title: Is Cross Doc
+        connected_doc_ids:
+          items:
+            type: string
+          type: array
+          title: Connected Doc Ids
+        connected_doc_codes:
+          items:
+            type: string
+          type: array
+          title: Connected Doc Codes
+        co_occurring_entity_ids:
+          items:
+            type: string
+          type: array
+          title: Co Occurring Entity Ids
+        excerpts:
+          items:
+            $ref: '#/components/schemas/GraphExcerptModel'
+          type: array
+          title: Excerpts
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - label
+      - category
+      - doc_count
+      - mention_count
+      - is_cross_doc
+      - connected_doc_ids
+      - connected_doc_codes
+      - co_occurring_entity_ids
+      - excerpts
+      title: GraphEntityNodeModel
+    GraphExcerptModel:
+      properties:
+        chunk_id:
+          type: string
+          title: Chunk Id
+        doc_id:
+          type: string
+          title: Doc Id
+        doc_code:
+          type: string
+          title: Doc Code
+        doc_title:
+          type: string
+          title: Doc Title
+        heading:
+          type: string
+          title: Heading
+        start_offset:
+          type: integer
+          title: Start Offset
+        end_offset:
+          type: integer
+          title: End Offset
+        match_text:
+          type: string
+          title: Match Text
+        quote:
+          type: string
+          title: Quote
+      additionalProperties: false
+      type: object
+      required:
+      - chunk_id
+      - doc_id
+      - doc_code
+      - doc_title
+      - heading
+      - start_offset
+      - end_offset
+      - match_text
+      - quote
+      title: GraphExcerptModel
     HTTPValidationError:
       properties:
         detail:
@@ -545,7 +1267,7 @@ components:
         version:
           type: string
           title: Version
-          default: 2.0.0
+          default: 3.0.0
         active_documents:
           type: integer
           title: Active Documents
@@ -709,6 +1431,59 @@ components:
       - risk_level
       - detections
       title: InjectionScanModel
+    KnowledgeGraphResponse:
+      properties:
+        document_nodes:
+          items:
+            $ref: '#/components/schemas/GraphDocumentNodeModel'
+          type: array
+          title: Document Nodes
+        entity_nodes:
+          items:
+            $ref: '#/components/schemas/GraphEntityNodeModel'
+          type: array
+          title: Entity Nodes
+        edges:
+          items:
+            $ref: '#/components/schemas/GraphEdgeModel'
+          type: array
+          title: Edges
+        stats:
+          $ref: '#/components/schemas/KnowledgeGraphStatsModel'
+      additionalProperties: false
+      type: object
+      required:
+      - document_nodes
+      - entity_nodes
+      - edges
+      - stats
+      title: KnowledgeGraphResponse
+    KnowledgeGraphStatsModel:
+      properties:
+        total_documents:
+          type: integer
+          title: Total Documents
+        total_entities:
+          type: integer
+          title: Total Entities
+        cross_doc_entities:
+          type: integer
+          title: Cross Doc Entities
+        total_edges:
+          type: integer
+          title: Total Edges
+        latency_ms:
+          type: number
+          title: Latency Ms
+      additionalProperties: false
+      type: object
+      required:
+      - total_documents
+      - total_entities
+      - cross_doc_entities
+      - total_edges
+      - latency_ms
+      title: KnowledgeGraphStatsModel
     PiiFindingModel:
       properties:
         type:
@@ -993,6 +1768,89 @@ components:
       - phrase_boost
       - heading_boost
       title: RetrievedChunkScore
+    SentenceFaithfulnessModel:
+      properties:
+        sentence_index:
+          type: integer
+          title: Sentence Index
+        sentence:
+          type: string
+          title: Sentence
+        verdict:
+          type: string
+          enum:
+          - SUPPORTED
+          - PARTIAL
+          - UNSUPPORTED
+          title: Verdict
+        badge_label:
+          type: string
+          title: Badge Label
+        score:
+          type: integer
+          maximum: 100.0
+          minimum: 0.0
+          title: Score
+        lexical_overlap:
+          type: integer
+          maximum: 100.0
+          minimum: 0.0
+          title: Lexical Overlap
+        numeric_score:
+          type: integer
+          maximum: 100.0
+          minimum: 0.0
+          title: Numeric Score
+        entity_score:
+          type: integer
+          maximum: 100.0
+          minimum: 0.0
+          title: Entity Score
+        verified_numbers:
+          items:
+            type: string
+          type: array
+          title: Verified Numbers
+        unverified_numbers:
+          items:
+            type: string
+          type: array
+          title: Unverified Numbers
+        verified_entities:
+          items:
+            type: string
+          type: array
+          title: Verified Entities
+        unverified_entities:
+          items:
+            type: string
+          type: array
+          title: Unverified Entities
+        best_evidence:
+          anyOf:
+          - $ref: '#/components/schemas/EvidenceSpanModel'
+          - type: 'null'
+        rationale:
+          type: string
+          title: Rationale
+      additionalProperties: false
+      type: object
+      required:
+      - sentence_index
+      - sentence
+      - verdict
+      - badge_label
+      - score
+      - lexical_overlap
+      - numeric_score
+      - entity_score
+      - verified_numbers
+      - unverified_numbers
+      - verified_entities
+      - unverified_entities
+      - best_evidence
+      - rationale
+      title: SentenceFaithfulnessModel
     ValidationError:
       properties:
         loc:
@@ -1019,8 +1877,3 @@ components:
       - msg
       - type
       title: ValidationError
-servers:
-- url: http://localhost:8000
-  description: Local FastAPI / Uvicorn dev server
-- url: http://localhost:4173
-  description: Docker Compose Nginx reverse-proxy gateway

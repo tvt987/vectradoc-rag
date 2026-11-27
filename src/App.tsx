@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CenterWorkspacePane,
   type ActiveHighlight,
 } from './components/CenterWorkspacePane';
-import { CustomDocModal } from './components/CustomDocModal';
 import { HeaderBar } from './components/HeaderBar';
 import { LeftCorpusPane } from './components/LeftCorpusPane';
 import {
   RightInspectorPane,
   type InspectorTab,
 } from './components/RightInspectorPane';
+
+const CustomDocModal = lazy(() => import('./components/CustomDocModal'));
 import { BUILT_IN_DOCUMENTS } from './data/corpusDocuments';
 import { chunkCorpus } from './engines/chunkingEngine';
 import { synthesizeGroundedAnswer } from './engines/citationSynthesisEngine';
@@ -326,6 +327,12 @@ export function App() {
     setMobilePane('workspace');
   };
 
+  const handleInspectSpan = (highlight: ActiveHighlight) => {
+    setReaderDocId(highlight.docId);
+    setActiveHighlight(highlight);
+    setMobilePane('workspace');
+  };
+
   const handleToggleDocument = (docId: string) => {
     setDocuments((prev) =>
       prev.map((d) => (d.id === docId ? { ...d, enabled: !d.enabled } : d))
@@ -480,6 +487,7 @@ export function App() {
             onSelectTurn={setActiveTurnId}
             onClickCitation={handleClickCitation}
             onJumpToChunk={handleJumpToChunk}
+            onInspectSpan={handleInspectSpan}
             onCloseReader={() => setReaderDocId(null)}
             onClearChat={() => {
               handleStopByokStreaming();
@@ -520,13 +528,17 @@ export function App() {
         </div>
       </div>
 
-      {/* Paste Custom Document Modal */}
-      <CustomDocModal
-        t={t}
-        open={pasteModalOpen}
-        onClose={() => setPasteModalOpen(false)}
-        onIngest={handleIngestDocument}
-      />
+      {/* Lazy-Loaded Paste Custom Document Modal */}
+      {pasteModalOpen && (
+        <Suspense fallback={null}>
+          <CustomDocModal
+            t={t}
+            open={pasteModalOpen}
+            onClose={() => setPasteModalOpen(false)}
+            onIngest={handleIngestDocument}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

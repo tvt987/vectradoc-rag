@@ -1,4 +1,4 @@
-"""Comprehensive pytest + FastAPI TestClient integration suite for VectraDoc AI v2.0."""
+"""Comprehensive pytest + FastAPI TestClient integration suite for VectraDoc AI v3.0."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from vectradoc_api.engines import chunk_document, is_valid_luhn
 from vectradoc_api.main import app, store
+from vectradoc_api.v3_engines import chunk_document_by_chars
 
 
 @pytest.fixture(autouse=True)
@@ -23,11 +24,14 @@ def test_health_endpoint_reports_active_corpus_and_engines() -> None:
     assert res.status_code == 200
     body = res.json()
     assert body["status"] == "ok"
-    assert body["version"] == "2.0.0"
+    assert body["version"] == "3.0.0"
     assert body["active_documents"] == 4
     assert body["total_chunks"] >= 16
     assert "okapi-bm25" in body["engines"]
     assert "luhn-pii-guard" in body["engines"]
+    assert "knowledge-graph-extractor" in body["engines"]
+    assert "chunking-eval-lab" in body["engines"]
+    assert "sentence-faithfulness-judge" in body["engines"]
 
 
 def test_list_documents_returns_four_built_in_enterprise_docs() -> None:
@@ -392,5 +396,337 @@ def test_openapi_schema_matches_v3_1_and_exposes_all_v1_routes() -> None:
         "/api/v1/query",
         "/api/v1/eval/run",
         "/api/v1/security/scan-pii",
+        "/api/v1/rag/chunk-eval",
+        "/api/v1/rag/faithfulness",
+        "/api/v1/rag/knowledge-graph",
     }
     assert expected.issubset(paths)
+
+
+# ---------------------------------------------------------------------------
+# v3.0 Integration Tests: Chunk Eval Lab, Faithfulness Judge, Knowledge Graph
+# ---------------------------------------------------------------------------
+
+
+def test_chunk_eval_default_sentence_semantic_returns_high_ir_metrics_and_ribbons() -> None:
+    res = client.post(
+        "/api/v1/rag/chunk-eval",
+        json={
+            "strategy": "sentence-semantic",
+            "chunk_size": 440,
+            "overlap": 60,
+            "alpha": 0.5,
+            "enable_reranker": True,
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["strategy"] == "sentence-semantic"
+    assert body["total_chunks"] >= 20
+    assert body["avg_tokens_per_chunk"] > 20
+    assert body["total_queries"] == 12
+    assert body["recall_at_5"] >= 0.8
+    assert body["mrr"] >= 0.85
+    assert body["ndcg_at_5"] >= 0.75
+    assert len(body["ribbons"]) == 4
+    assert body["deltas"]["total_chunks_delta"] == 0
+    assert body["deltas"]["recall_at_5_delta"] == 0.0
+
+
+def test_chunk_eval_fixed_window_small_chunks_increases_chunk_count_with_exact_deltas() -> None:
+    res = client.post(
+        "/api/v1/rag/chunk-eval",
+        json={
+            "strategy": "fixed-window",
+            "chunk_size": 200,
+            "overlap": 40,
+            "baseline_strategy": "sentence-semantic",
+            "baseline_chunk_size": 440,
+            "baseline_overlap": 60,
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["strategy"] == "fixed-window"
+    assert body["deltas"]["total_chunks_delta"] > 15
+    assert body["deltas"]["avg_tokens_delta"] < 0
+    assert len(body["results"]) == 12
+
+
+def test_chunk_eval_offset_invariant_holds_across_char_budget_strategies() -> None:
+    for doc in store.documents:
+        for strategy in ("fixed-window", "sentence-semantic"):
+            chunks = chunk_document_by_chars(
+                doc, strategy=strategy, chunk_size=320, overlap=60
+            )
+            assert len(chunks) >= 4
+            for ch in chunks:
+                assert doc.content[ch.start_offset : ch.end_offset] == ch.text
+
+
+def test_chunk_eval_overlap_zero_vs_nonzero_reflected_in_ribbons() -> None:
+    res_zero = client.post(
+        "/api/v1/rag/chunk-eval",
+        json={"strategy": "fixed-window", "chunk_size": 360, "overlap": 0},
+    )
+    res_ov = client.post(
+        "/api/v1/rag/chunk-eval",
+        json={"strategy": "fixed-window", "chunk_size": 360, "overlap": 90},
+    )
+    assert res_zero.status_code == 200
+    assert res_ov.status_code == 200
+
+    zero_overlaps = [
+        seg["overlap_with_prev_chars"]
+        for rib in res_zero.json()["ribbons"]
+        for seg in rib["segments"]
+    ]
+    assert all(o == 0 for o in zero_overlaps)
+
+    nonzero_overlaps = [
+        seg["overlap_with_prev_chars"]
+        for rib in res_ov.json()["ribbons"]
+        for seg in rib["segments"]
+        if seg["overlap_with_prev_chars"] > 0
+    ]
+    assert len(nonzero_overlaps) >= 10
+
+
+def test_chunk_eval_rejects_out_of_bounds_chunk_size_or_overlap_with_422() -> None:
+    res_small = client.post(
+        "/api/v1/rag/chunk-eval",
+        json={"chunk_size": 80, "overlap": 20},
+    )
+    assert res_small.status_code == 422
+
+    res_large = client.post(
+        "/api/v1/rag/chunk-eval",
+        json={"chunk_size": 900, "overlap": 20},
+    )
+    assert res_large.status_code == 422
+
+    res_ov_high = client.post(
+        "/api/v1/rag/chunk-eval",
+        json={"chunk_size": 300, "overlap": 180},
+    )
+    assert res_ov_high.status_code == 422
+
+
+def test_faithfulness_judge_marks_verbatim_answer_as_supported_with_evidence_span() -> None:
+    res = client.post(
+        "/api/v1/rag/faithfulness",
+        json={
+            "query": "How does Con Cung prevent voucher double-spending with Redis Lua and SQL Server ROWVERSION?",
+            "answer": (
+                "Before touching SQL Server, the API executes an atomic Redis Lua script acquiring "
+                "a voucher mutex via SET voucher:lock:{code} {requestId} NX PX 15000 with a 15-second TTL "
+                "and fencing token verification on release."
+            ),
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["overall_verdict"] == "SUPPORTED"
+    assert body["overall_score"] >= 80
+    assert body["supported_count"] == 1
+    assert body["hallucination_risk_detected"] is False
+    sent = body["sentences"][0]
+    assert sent["verdict"] == "SUPPORTED"
+    assert sent["badge_label"].startswith("SUPPORTED (")
+    assert sent["best_evidence"]["doc_code"] == "RFC-2026-014"
+    assert "15000" in sent["verified_numbers"]
+
+
+def test_faithfulness_judge_flags_fabricated_metrics_as_unsupported_hallucination_risk() -> None:
+    res = client.post(
+        "/api/v1/rag/faithfulness",
+        json={
+            "query": "What were VectraCloud FY2025 ARR and gross margin?",
+            "answer": (
+                "External analysts estimate $999.9 million ARR and 0.1ms global latency "
+                "across 14,500 stores using Oracle Exadata."
+            ),
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["overall_verdict"] == "UNSUPPORTED"
+    assert body["unsupported_count"] == 1
+    assert body["hallucination_risk_detected"] is True
+    sent = body["sentences"][0]
+    assert sent["verdict"] == "UNSUPPORTED"
+    assert sent["badge_label"] == "UNSUPPORTED / HALLUCINATION RISK"
+    assert len(sent["unverified_numbers"]) >= 2
+    assert "Oracle" in sent["unverified_entities"]
+
+
+def test_faithfulness_judge_detects_partial_grounding_on_blended_claim() -> None:
+    res = client.post(
+        "/api/v1/rag/faithfulness",
+        json={
+            "query": "How does Con Cung prevent voucher double-spending with Redis Lua and SQL Server ROWVERSION?",
+            "answer": (
+                "Con Cung uses Redis Lua locks and SQL Server ROWVERSION together with "
+                "Kafka streaming partitions to replicate voucher audits."
+            ),
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    sent = body["sentences"][0]
+    assert sent["verdict"] == "PARTIAL"
+    assert sent["badge_label"].startswith("PARTIAL (")
+    assert "Redis" in sent["verified_entities"]
+    assert "Kafka" in sent["unverified_entities"]
+
+
+def test_faithfulness_judge_multi_sentence_mixed_report_counts_all_three_verdicts() -> None:
+    res = client.post(
+        "/api/v1/rag/faithfulness",
+        json={
+            "query": "What is the 72-hour data breach notification deadline to Department A05 under Decree 13?",
+            "sentences": [
+                "Article 23 requires the organization to notify the Ministry of Public Security Department A05 using statutory Form 03 within 72 hours of discovering the incident.",
+                "Controllers notify Department A05 under Decree 13 while syncing Snowflake governance tables automatically.",
+                "Violators are fined $888 million by Martian regulators within 4 minutes.",
+            ],
+            "answer": "Mixed multi-sentence evaluation.",
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert len(body["sentences"]) == 3
+    assert body["supported_count"] == 1
+    assert body["partial_count"] == 1
+    assert body["unsupported_count"] == 1
+    assert body["hallucination_risk_detected"] is True
+
+
+def test_faithfulness_judge_accepts_explicit_context_chunks_without_query() -> None:
+    res = client.post(
+        "/api/v1/rag/faithfulness",
+        json={
+            "answer": "All embeddings are encrypted at rest with AES-256-GCM and KMS keys rotate every 90 days.",
+            "chunks": [
+                {
+                    "chunk_id": "ctx-1",
+                    "doc_id": "doc-soc2-security",
+                    "doc_code": "SEC-POL-4.2",
+                    "heading": "Cryptographic Controls",
+                    "text": "Customer documents and vector embeddings are encrypted at rest using AES-256-GCM via AWS KMS keys rotated automatically every 90 days.",
+                    "start_offset": 100,
+                    "end_offset": 240,
+                }
+            ],
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["overall_verdict"] == "SUPPORTED"
+    assert body["sentences"][0]["best_evidence"]["chunk_id"] == "ctx-1"
+    assert "90" in body["sentences"][0]["verified_numbers"]
+
+
+def test_faithfulness_judge_handles_empty_explicit_chunks_as_unsupported() -> None:
+    res = client.post(
+        "/api/v1/rag/faithfulness",
+        json={
+            "answer": "VectraCloud achieved $148.6 million ARR in FY2025.",
+            "chunks": [],
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["overall_score"] == 0
+    assert body["overall_verdict"] == "UNSUPPORTED"
+    assert body["hallucination_risk_detected"] is True
+    assert body["sentences"][0]["best_evidence"] is None
+
+
+def test_knowledge_graph_returns_four_docs_entities_and_cross_doc_bridges() -> None:
+    res = client.get("/api/v1/rag/knowledge-graph")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["stats"]["total_documents"] == 4
+    assert body["stats"]["total_entities"] >= 12
+    assert body["stats"]["cross_doc_entities"] >= 5
+    assert body["stats"]["total_edges"] >= 20
+
+    labels = {e["label"] for e in body["entity_nodes"]}
+    for required in (
+        "SOC2 Type II",
+        "Decree 13 PDPD",
+        "Redis Lua",
+        "SLA 99.95%",
+        "PII Redaction",
+        "Encryption AES-256",
+    ):
+        assert required in labels
+
+
+def test_knowledge_graph_filters_by_category_cross_doc_only_and_entity_id() -> None:
+    res_sec = client.get("/api/v1/rag/knowledge-graph", params={"category": "security"})
+    assert res_sec.status_code == 200
+    sec_nodes = res_sec.json()["entity_nodes"]
+    assert len(sec_nodes) >= 4
+    assert all(n["category"] == "security" for n in sec_nodes)
+
+    res_bridge = client.get(
+        "/api/v1/rag/knowledge-graph", params={"cross_doc_only": "true"}
+    )
+    assert res_bridge.status_code == 200
+    bridge_nodes = res_bridge.json()["entity_nodes"]
+    assert len(bridge_nodes) >= 5
+    assert all(n["is_cross_doc"] is True and n["doc_count"] >= 2 for n in bridge_nodes)
+
+    res_single = client.get(
+        "/api/v1/rag/knowledge-graph", params={"entity_id": "ent-decree-13-pdpd"}
+    )
+    assert res_single.status_code == 200
+    single_nodes = res_single.json()["entity_nodes"]
+    assert len(single_nodes) == 1
+    assert set(single_nodes[0]["connected_doc_codes"]) == {"PDPD-VN-13", "10K-FY25-Q4"}
+
+
+def test_knowledge_graph_excerpts_match_exact_source_document_offsets() -> None:
+    res = client.get("/api/v1/rag/knowledge-graph")
+    assert res.status_code == 200
+    doc_map = {d.id: d for d in store.documents}
+    for ent in res.json()["entity_nodes"]:
+        assert len(ent["excerpts"]) >= 1
+        for ex in ent["excerpts"]:
+            doc = doc_map[ex["doc_id"]]
+            assert 0 <= ex["start_offset"] < ex["end_offset"] <= len(doc.content)
+            assert ex["doc_id"] in ex["chunk_id"]
+            assert len(ex["quote"]) > 10
+
+
+def test_knowledge_graph_integrates_newly_ingested_custom_document_dynamically() -> None:
+    ingest = client.post(
+        "/api/v1/documents/ingest",
+        json={
+            "title": "Qdrant Hybrid RRF k=60 Architecture",
+            "code": "RFC-QDRANT-V3",
+            "category": "architecture",
+            "content": (
+                "# Qdrant RRF Architecture\n\n"
+                "Production Qdrant clusters combine RRF k=60 fusion with AES-256 encryption "
+                "and Kubernetes multi-zone autoscaling."
+            ),
+        },
+    )
+    assert ingest.status_code == 201
+
+    res = client.get("/api/v1/rag/knowledge-graph")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["stats"]["total_documents"] == 5
+    qdrant_ent = next(
+        (e for e in body["entity_nodes"] if e["id"] == "ent-dyn-qdrant"), None
+    )
+    assert qdrant_ent is not None
+    assert "RFC-QDRANT-V3" in qdrant_ent["connected_doc_codes"]
+    aes_ent = next(
+        e for e in body["entity_nodes"] if e["id"] == "ent-encryption-aes256"
+    )
+    assert "RFC-QDRANT-V3" in aes_ent["connected_doc_codes"]

@@ -301,3 +301,194 @@ export interface StrategyComparisonReport {
   rankMatrix: StrategyRankDeltaRow[];
   totalLatencyMs: number;
 }
+
+/* =========================================================================
+ * v3.0 Types: Knowledge Graph, Live Chunking Eval Lab & Faithfulness Judge
+ * ========================================================================= */
+
+export type KnowledgeEntityCategory =
+  | 'security'
+  | 'compliance'
+  | 'architecture'
+  | 'finance'
+  | 'ai-rag';
+
+export interface GraphEvidenceExcerpt {
+  chunkId: string;
+  docId: string;
+  docCode: string;
+  docTitle: string;
+  heading: string;
+  startOffset: number;
+  endOffset: number;
+  matchText: string;
+  quote: string;
+}
+
+export interface GraphDocumentNode {
+  id: string;
+  docId: string;
+  code: string;
+  title: string;
+  category: DocumentCategory;
+  entityCount: number;
+  mentionCount: number;
+  x: number;
+  y: number;
+}
+
+export interface GraphEntityNode {
+  id: string;
+  label: string;
+  category: KnowledgeEntityCategory;
+  docCount: number;
+  mentionCount: number;
+  isCrossDoc: boolean;
+  connectedDocIds: string[];
+  connectedDocCodes: string[];
+  coOccurringEntityIds: string[];
+  excerpts: GraphEvidenceExcerpt[];
+  x: number;
+  y: number;
+}
+
+export interface GraphEdge {
+  id: string;
+  source: string;
+  target: string;
+  kind: 'doc-entity' | 'entity-entity';
+  weight: number;
+  sharedChunkIds: string[];
+}
+
+export interface KnowledgeGraphData {
+  documentNodes: GraphDocumentNode[];
+  entityNodes: GraphEntityNode[];
+  edges: GraphEdge[];
+  stats: {
+    totalDocuments: number;
+    totalEntities: number;
+    crossDocEntities: number;
+    totalEdges: number;
+    latencyMs: number;
+  };
+}
+
+export type ChunkingLabStrategy = 'fixed-window' | 'sentence-semantic';
+
+export interface ChunkingLabConfig {
+  strategy: ChunkingLabStrategy;
+  chunkSizeChars: number; // 160 - 720 chars
+  overlapChars: number; // 0 - 140 chars
+}
+
+export interface ChunkRibbonSegment {
+  chunkId: string;
+  docId: string;
+  docCode: string;
+  chunkIndex: number;
+  heading: string;
+  startOffset: number;
+  endOffset: number;
+  charLength: number;
+  tokenCount: number;
+  overlapWithPrevChars: number;
+  overlapStartOffset: number | null;
+  overlapEndOffset: number | null;
+  startPct: number;
+  widthPct: number;
+  overlapStartPct: number | null;
+  overlapWidthPct: number | null;
+  preview: string;
+}
+
+export interface DocChunkRibbon {
+  docId: string;
+  docCode: string;
+  docTitle: string;
+  totalChars: number;
+  totalChunks: number;
+  avgTokens: number;
+  segments: ChunkRibbonSegment[];
+}
+
+export interface ChunkingLabMetrics {
+  totalChunks: number;
+  avgTokensPerChunk: number;
+  avgCharsPerChunk: number;
+  recallAt5: number;
+  mrr: number;
+  ndcgAt5: number;
+  precisionAt3: number;
+  passRate: number;
+  passedQueries: number;
+  totalQueries: number;
+}
+
+export interface ChunkingLabDelta {
+  totalChunks: number;
+  avgTokensPerChunk: number;
+  recallAt5: number;
+  mrr: number;
+  ndcgAt5: number;
+  precisionAt3: number;
+}
+
+export interface ChunkingLabReport {
+  config: ChunkingLabConfig;
+  metrics: ChunkingLabMetrics;
+  baseline: ChunkingLabMetrics;
+  delta: ChunkingLabDelta;
+  chunkingLatencyMs: number;
+  evalLatencyMs: number;
+  ribbons: DocChunkRibbon[];
+  evalReport: EvalBenchmarkReport;
+}
+
+export type FaithfulnessVerdict = 'SUPPORTED' | 'PARTIAL' | 'UNSUPPORTED';
+
+export interface EvidenceSpanMatch {
+  chunkId: string;
+  docId: string;
+  docCode: string;
+  docTitle: string;
+  heading: string;
+  startOffset: number;
+  endOffset: number;
+  sentenceStartOffset: number;
+  sentenceEndOffset: number;
+  quote: string;
+  overlapRatio: number;
+  matchedTokens: string[];
+  matchedNumbers: string[];
+  matchedEntities: string[];
+}
+
+export interface SentenceFaithfulnessJudgment {
+  sentenceIndex: number;
+  sentence: string;
+  verdict: FaithfulnessVerdict;
+  badgeLabel: string;
+  score: number; // 0 - 100
+  lexicalOverlap: number; // 0 - 100
+  numericScore: number; // 0 - 100
+  entityScore: number; // 0 - 100
+  verifiedNumbers: string[];
+  unverifiedNumbers: string[];
+  verifiedEntities: string[];
+  unverifiedEntities: string[];
+  bestEvidence: EvidenceSpanMatch | null;
+  evidenceSpans: EvidenceSpanMatch[];
+  rationale: string;
+}
+
+export interface FaithfulnessJudgeReport {
+  overallScore: number;
+  overallVerdict: FaithfulnessVerdict;
+  supportedCount: number;
+  partialCount: number;
+  unsupportedCount: number;
+  hallucinationRiskCount: number;
+  sentences: SentenceFaithfulnessJudgment[];
+  latencyMs: number;
+}

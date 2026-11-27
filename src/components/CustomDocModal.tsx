@@ -219,3 +219,5 @@ export const CustomDocModal: React.FC<CustomDocModalProps> = ({
     </div>
   );
 };
+
+export default CustomDocModal;

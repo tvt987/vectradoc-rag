@@ -168,6 +168,50 @@ export interface Translations {
   modalCancel: string;
   modalIngest: string;
   uploadErrorFormat: string;
+
+  // v3.0: Knowledge Graph, Chunking Eval Lab & Sentence-Level Faithfulness Judge
+  modeGraph: string;
+  modeChunkLab: string;
+  kgTitle: string;
+  kgSubtitle: string;
+  kgSearchPlaceholder: string;
+  kgCrossDocOnly: string;
+  kgCatAll: string;
+  kgDocsStat: string;
+  kgEntitiesStat: string;
+  kgBridgesStat: string;
+  kgEdgesStat: string;
+  kgSelectHint: string;
+  kgConnectedDocs: string;
+  kgCoOccurring: string;
+  kgEvidenceExcerpts: string;
+  kgInspectSpan: string;
+  kgClearSelection: string;
+
+  labTitle: string;
+  labSubtitle: string;
+  labStrategyFixed: string;
+  labStrategySemantic: string;
+  labChunkSizeChars: string;
+  labOverlapChars: string;
+  labPinBaseline: string;
+  labResetBaseline: string;
+  labTotalChunks: string;
+  labAvgTokens: string;
+  labRibbonTitle: string;
+  labOverlapLegend: string;
+  labChunkLegend: string;
+  labBenchmarkTitle: string;
+  labInspectChunk: string;
+
+  judgeStressToggle: string;
+  judgeStressActive: string;
+  judgeEvidenceHeader: string;
+  judgeLexical: string;
+  judgeNumeric: string;
+  judgeEntity: string;
+  judgeJumpReader: string;
+  judgeSummaryLabel: string;
 }
 
 export const TRANSLATIONS: Record<Locale, Translations> = {
@@ -339,6 +383,52 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     modalCancel: 'Cancel',
     modalIngest: 'Ingest & Index',
     uploadErrorFormat: 'Supported formats: .pdf, .txt, .md, .json, .csv',
+
+    modeGraph: 'Knowledge Graph',
+    modeChunkLab: 'Chunking Lab',
+    kgTitle: 'Multi-Document Knowledge Graph & Entity Explorer',
+    kgSubtitle:
+      'Deterministic domain entity extraction and co-occurrence network across active documents. Click any entity node to inspect cross-document evidence excerpts and chunk IDs.',
+    kgSearchPlaceholder: 'Filter entities, doc codes, or excerpts...',
+    kgCrossDocOnly: 'Cross-Doc Bridges Only',
+    kgCatAll: 'All',
+    kgDocsStat: 'Doc Hubs',
+    kgEntitiesStat: 'Entities',
+    kgBridgesStat: 'Cross-Doc Bridges',
+    kgEdgesStat: 'Edges',
+    kgSelectHint:
+      'Click any entity node or document hub in the graph to highlight connected sources and inspect verbatim chunk evidence.',
+    kgConnectedDocs: 'Connected Documents',
+    kgCoOccurring: 'Co-Occurring Entities',
+    kgEvidenceExcerpts: 'Cross-Document Evidence Excerpts',
+    kgInspectSpan: 'Inspect Span',
+    kgClearSelection: 'Clear Selection',
+
+    labTitle: 'Live Chunking Parameter & Eval Impact Lab',
+    labSubtitle:
+      'Tune character-budget chunk size and overlap in real time (<5ms), inspect proportional overlap ribbons, and watch live 12-query IR benchmark deltas.',
+    labStrategyFixed: 'Fixed Window',
+    labStrategySemantic: 'Sentence-Aware Semantic',
+    labChunkSizeChars: 'Chunk Size (chars)',
+    labOverlapChars: 'Overlap (chars)',
+    labPinBaseline: 'Pin Baseline',
+    labResetBaseline: 'Reset Baseline',
+    labTotalChunks: 'Total Chunks',
+    labAvgTokens: 'Avg Tokens / Chunk',
+    labRibbonTitle: 'Visual Chunk-Overlap Ribbon Map',
+    labOverlapLegend: 'Shared Overlap Zone',
+    labChunkLegend: 'Chunk Span',
+    labBenchmarkTitle: 'Live 12-Query Golden Benchmark Delta',
+    labInspectChunk: 'Open in Reader',
+
+    judgeStressToggle: 'Test Hallucination Judge',
+    judgeStressActive: 'Hide Stress Claims',
+    judgeEvidenceHeader: 'Sentence Faithfulness Evidence Inspector',
+    judgeLexical: 'Lexical',
+    judgeNumeric: 'Numeric',
+    judgeEntity: 'Entity',
+    judgeJumpReader: 'Jump to Evidence Span',
+    judgeSummaryLabel: 'Sentence Judge',
   },
 
   vi: {
@@ -509,5 +599,51 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     modalCancel: 'Hủy',
     modalIngest: 'Nạp & Lập chỉ mục',
     uploadErrorFormat: 'Định dạng hỗ trợ: .pdf, .txt, .md, .json, .csv',
+
+    modeGraph: 'Đồ thị Tri thức',
+    modeChunkLab: 'Chunking Lab',
+    kgTitle: 'Đồ thị Tri thức Đa Tài liệu & Khám phá Thực thể',
+    kgSubtitle:
+      'Trích xuất thực thể miền và mạng lưới đồng xuất hiện xuyên tài liệu. Nhấn vào nút thực thể bất kỳ để xem toàn bộ bằng chứng kèm mã Chunk ID.',
+    kgSearchPlaceholder: 'Lọc thực thể, mã tài liệu hoặc trích đoạn...',
+    kgCrossDocOnly: 'Chỉ thực thể liên tài liệu',
+    kgCatAll: 'Tất cả',
+    kgDocsStat: 'Tài liệu',
+    kgEntitiesStat: 'Thực thể',
+    kgBridgesStat: 'Cầu nối đa tài liệu',
+    kgEdgesStat: 'Cạnh liên kết',
+    kgSelectHint:
+      'Nhấn vào bất kỳ nút thực thể hoặc tài liệu nào trên đồ thị để lọc trích đoạn bằng chứng và mã Chunk ID.',
+    kgConnectedDocs: 'Tài liệu liên kết',
+    kgCoOccurring: 'Thực thể đồng xuất hiện',
+    kgEvidenceExcerpts: 'Trích đoạn Bằng chứng Xuyên tài liệu',
+    kgInspectSpan: 'Xem đoạn gốc',
+    kgClearSelection: 'Bỏ chọn',
+
+    labTitle: 'Phòng thí nghiệm Tham số Chunking & Đo lường IR Trực tiếp',
+    labSubtitle:
+      'Điều chỉnh kích thước đoạn (160–720 ký tự) và độ chồng lấp (0–140 ký tự) theo thời gian thực (<5ms), quan sát dải chồng lấp và chênh lệch Recall@5, MRR, NDCG@5.',
+    labStrategyFixed: 'Cửa sổ cố định',
+    labStrategySemantic: 'Ngữ nghĩa theo câu',
+    labChunkSizeChars: 'Kích thước đoạn (ký tự)',
+    labOverlapChars: 'Chồng lấp (ký tự)',
+    labPinBaseline: 'Ghim mốc chuẩn',
+    labResetBaseline: 'Đặt lại mốc',
+    labTotalChunks: 'Tổng số đoạn',
+    labAvgTokens: 'TB Token / đoạn',
+    labRibbonTitle: 'Biểu đồ Dải Chồng lấp Chunk trực quan',
+    labOverlapLegend: 'Vùng chồng lấp',
+    labChunkLegend: 'Phạm vi đoạn',
+    labBenchmarkTitle: 'Biến động Benchmark 12 Truy vấn chuẩn',
+    labInspectChunk: 'Mở trình đọc',
+
+    judgeStressToggle: 'Thử nghiệm Ảo giác',
+    judgeStressActive: 'Ẩn câu thử nghiệm',
+    judgeEvidenceHeader: 'Kiểm định Bằng chứng Cấp độ Câu',
+    judgeLexical: 'Từ vựng',
+    judgeNumeric: 'Số liệu',
+    judgeEntity: 'Thực thể',
+    judgeJumpReader: 'Mở đoạn bằng chứng',
+    judgeSummaryLabel: 'Kiểm định câu',
   },
 };

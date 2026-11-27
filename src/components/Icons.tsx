@@ -198,3 +198,28 @@ export const ChevronDownIcon: React.FC<IconProps> = ({ className = 'w-3.5 h-3.5'
     <path d="M5.5 7.75L10 12.25L14.5 7.75" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
+
+export const NetworkGraphIcon: React.FC<IconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+    <path d="M6.2 6.5L13.5 5.5M5.8 7.5L9.2 13.5M14 6.5L10.8 13.5M11.2 14.2L15.2 13.2" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
+    <circle cx="5" cy="6.5" r="2.1" fill="var(--bg-sheet)" stroke="currentColor" strokeWidth="1.45" />
+    <circle cx="14.6" cy="5.4" r="2.1" fill="var(--bg-sheet)" stroke="currentColor" strokeWidth="1.45" />
+    <circle cx="10" cy="14.5" r="2.2" fill="var(--bg-sheet)" stroke="currentColor" strokeWidth="1.45" />
+    <circle cx="16.2" cy="12.8" r="1.5" fill="currentColor" />
+  </svg>
+);
+
+export const ChunkLabIcon: React.FC<IconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+    <rect x="2.5" y="4" width="9.5" height="3.2" rx="0.9" stroke="currentColor" strokeWidth="1.4" />
+    <rect x="8" y="8.4" width="9.5" height="3.2" rx="0.9" stroke="currentColor" strokeWidth="1.4" />
+    <rect x="3.5" y="12.8" width="11" height="3.2" rx="0.9" stroke="currentColor" strokeWidth="1.4" />
+    <path d="M8.5 4.4V11.2" stroke="#9B2C2C" strokeWidth="1.3" strokeDasharray="1.5 1.5" />
+  </svg>
+);
+
+export const SparkAuditIcon: React.FC<IconProps> = ({ className = 'w-3.5 h-3.5' }) => (
+  <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+    <path d="M10 2.75L12.1 7.6L17.25 8.15L13.3 11.6L14.45 16.75L10 14.05L5.55 16.75L6.7 11.6L2.75 8.15L7.9 7.6L10 2.75Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+  </svg>
+);

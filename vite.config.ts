@@ -19,10 +19,14 @@ export default defineConfig({
             id.includes('/src/engines/chunkingEngine') ||
             id.includes('/src/engines/hybridRetrievalEngine') ||
             id.includes('/src/engines/citationSynthesisEngine') ||
+            id.includes('/src/engines/faithfulnessEngine') ||
             id.includes('/src/engines/piiGuardEngine') ||
             id.includes('/src/engines/tokenizer')
           ) {
             return 'rag-core-engines';
+          }
+          if (id.includes('/src/i18n/translations')) {
+            return 'i18n-locales';
           }
           if (id.includes('/src/engines/pdfParserEngine')) {
             return 'pdf-parser-engine';

@@ -1,9 +1,9 @@
 {
   "name": "vectradoc-rag",
   "private": true,
-  "version": "1.0.0",
+  "version": "3.0.0",
   "type": "module",
-  "description": "VectraDoc AI — Enterprise Document Intelligence, Live Hybrid RAG & Citation Faithfulness Workspace",
+  "description": "VectraDoc AI v3.0 — Enterprise Hybrid RAG with Live Chunking Lab, Multi-Doc Knowledge Graph & Sentence-Level Faithfulness Judge",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",

@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { auditClaimsAgainstSources } from '../engines/citationSynthesisEngine';
+import { judgeAnswerFaithfulness } from '../engines/faithfulnessEngine';
 import type { HybridIndex } from '../engines/hybridRetrievalEngine';
 import { scanAndRedactPii, scanPromptInjection } from '../engines/piiGuardEngine';
 import type { Translations } from '../i18n/translations';
@@ -108,6 +109,19 @@ export const RightInspectorPane: React.FC<RightInspectorPaneProps> = ({
       sourceMap,
       activeTurn.retrieval.normalizedTerms
     );
+  }, [activeTurn, injectHallucination]);
+
+  const sentenceJudgeView = useMemo(() => {
+    if (!activeTurn || activeTurn.answer.segments.length === 0) return null;
+    const baseSentences = activeTurn.answer.segments.map((s) => s.text);
+    const sentences =
+      injectHallucination && activeTurn.answer.citations.length > 0
+        ? [
+            ...baseSentences,
+            'Additionally, unverified external analysts estimate $999.9 million ARR and 0.1ms global latency across 14,500 stores.',
+          ]
+        : baseSentences;
+    return judgeAnswerFaithfulness(sentences, activeTurn.retrieval.results);
   }, [activeTurn, injectHallucination]);
 
   const sandboxPii = useMemo(() => scanAndRedactPii(sandboxInput), [sandboxInput]);
@@ -688,54 +702,80 @@ export const RightInspectorPane: React.FC<RightInspectorPaneProps> = ({
                     >
                       {t.claimLedgerTitle}
                     </div>
-                    {auditedView.claims.map((claim) => (
-                      <div
-                        key={claim.sentenceIndex}
-                        className="rounded-lg border p-2.5 space-y-1.5 text-xs"
-                        style={{
-                          backgroundColor: claim.supported
-                            ? 'var(--bg-paper)'
-                            : 'var(--accent-burgundy-soft)',
-                          borderColor: claim.supported
-                            ? 'var(--border-hairline)'
-                            : 'var(--accent-burgundy-border)',
-                        }}
-                      >
-                        <div className="flex items-center justify-between gap-2 font-mono-code text-[10px]">
-                          <span
-                            className="font-semibold"
-                            style={{
-                              color: claim.supported
-                                ? 'var(--accent-forest)'
-                                : 'var(--accent-burgundy)',
-                            }}
-                          >
-                            {claim.supported ? t.claimSupported : t.claimFlagged} ·{' '}
-                            {claim.supportScore}%
-                          </span>
-                          <span style={{ color: 'var(--ink-muted)' }}>
-                            {claim.citationNumbers.map((n) => `[${n}]`).join(' ') || 'No cite'}
-                          </span>
-                        </div>
-                        <p className="leading-snug break-words">{claim.sentence}</p>
+                    {auditedView.claims.map((claim) => {
+                      const judged = sentenceJudgeView?.sentences[claim.sentenceIndex];
+                      const badgeText =
+                        judged?.badgeLabel ??
+                        `${claim.supported ? t.claimSupported : t.claimFlagged} · ${claim.supportScore}%`;
+                      const isPartial = judged?.verdict === 'PARTIAL';
+                      const isUnsupported = judged
+                        ? judged.verdict === 'UNSUPPORTED'
+                        : !claim.supported;
+
+                      return (
                         <div
-                          className="text-[10px] leading-snug"
-                          style={{ color: 'var(--ink-muted)' }}
+                          key={claim.sentenceIndex}
+                          className="rounded-lg border p-2.5 space-y-1.5 text-xs"
+                          style={{
+                            backgroundColor: isUnsupported
+                              ? 'var(--accent-burgundy-soft)'
+                              : isPartial
+                                ? 'var(--highlight-chunk-bg)'
+                                : 'var(--bg-paper)',
+                            borderColor: isUnsupported
+                              ? 'var(--accent-burgundy-border)'
+                              : isPartial
+                                ? 'var(--highlight-chunk-border)'
+                                : 'var(--border-hairline)',
+                          }}
                         >
-                          {claim.reason}
+                          <div className="flex items-center justify-between gap-2 font-mono-code text-[10px]">
+                            <span
+                              className="font-semibold"
+                              style={{
+                                color: isUnsupported
+                                  ? 'var(--accent-burgundy)'
+                                  : isPartial
+                                    ? '#92400E'
+                                    : 'var(--accent-forest)',
+                              }}
+                            >
+                              {badgeText}
+                            </span>
+                            <span style={{ color: 'var(--ink-muted)' }}>
+                              {claim.citationNumbers.map((n) => `[${n}]`).join(' ') || 'No cite'}
+                            </span>
+                          </div>
+                          <p className="leading-snug break-words">{claim.sentence}</p>
+                          {judged && (
+                            <div
+                              className="flex flex-wrap gap-2 font-mono-code text-[9.5px]"
+                              style={{ color: 'var(--ink-muted)' }}
+                            >
+                              <span>Lex:{judged.lexicalOverlap}%</span>
+                              <span>Num:{judged.numericScore}%</span>
+                              <span>Ent:{judged.entityScore}%</span>
+                            </div>
+                          )}
+                          <div
+                            className="text-[10px] leading-snug"
+                            style={{ color: 'var(--ink-muted)' }}
+                          >
+                            {judged ? judged.rationale : claim.reason}
+                          </div>
+                          {claim.verifiedNumbers.length > 0 && (
+                            <div className="text-[10px] font-mono-code" style={{ color: 'var(--accent-forest)' }}>
+                              {t.verifiedNums}: {claim.verifiedNumbers.join(', ')}
+                            </div>
+                          )}
+                          {claim.unverifiedNumbers.length > 0 && (
+                            <div className="text-[10px] font-mono-code font-semibold" style={{ color: 'var(--accent-burgundy)' }}>
+                              {t.unverifiedNums}: {claim.unverifiedNumbers.join(', ')}
+                            </div>
+                          )}
                         </div>
-                        {claim.verifiedNumbers.length > 0 && (
-                          <div className="text-[10px] font-mono-code" style={{ color: 'var(--accent-forest)' }}>
-                            {t.verifiedNums}: {claim.verifiedNumbers.join(', ')}
-                          </div>
-                        )}
-                        {claim.unverifiedNumbers.length > 0 && (
-                          <div className="text-[10px] font-mono-code font-semibold" style={{ color: 'var(--accent-burgundy)' }}>
-                            {t.unverifiedNums}: {claim.unverifiedNumbers.join(', ')}
-                          </div>
-                        )}
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </>
               )}

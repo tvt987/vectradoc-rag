@@ -177,3 +177,24 @@ export const LockIcon: React.FC<IconProps> = ({ className = 'w-4 h-4' }) => (
     <path d="M7 9V6.5C7 4.84 8.34 3.5 10 3.5C11.66 3.5 13 4.84 13 6.5V9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
   </svg>
 );
+
+export const CompareColumnsIcon: React.FC<IconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+    <rect x="3" y="4" width="6" height="12" rx="1.2" stroke="currentColor" strokeWidth="1.4" />
+    <rect x="11" y="4" width="6" height="12" rx="1.2" stroke="currentColor" strokeWidth="1.4" />
+    <path d="M5 7.5H7M5 10.5H7M13 7.5H15M13 10.5H15M13 13.5H15" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+  </svg>
+);
+
+export const KeyBoltIcon: React.FC<IconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+    <circle cx="7.2" cy="10" r="3.2" stroke="currentColor" strokeWidth="1.5" />
+    <path d="M10.4 10H17M14.2 10V12.6M16.5 10V12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+  </svg>
+);
+
+export const ChevronDownIcon: React.FC<IconProps> = ({ className = 'w-3.5 h-3.5' }) => (
+  <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+    <path d="M5.5 7.75L10 12.25L14.5 7.75" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);

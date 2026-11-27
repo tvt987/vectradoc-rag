@@ -88,6 +88,10 @@ export const LeftCorpusPane: React.FC<LeftCorpusPaneProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+  const [uploadNoticeTone, setUploadNoticeTone] = useState<'error' | 'info'>(
+    'error'
+  );
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
 
   const chunkCountByDoc = new Map<string, number>();
   let totalChunkWords = 0;
@@ -98,19 +102,47 @@ export const LeftCorpusPane: React.FC<LeftCorpusPaneProps> = ({
   const avgWords =
     chunks.length > 0 ? Math.round(totalChunkWords / chunks.length) : 0;
 
-  const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    e.target.value = '';
-
-    const validExt = /\.(txt|md|json|csv)$/i.test(file.name);
+  const ingestFileObject = async (file: File) => {
+    const validExt = /\.(pdf|txt|md|json|csv)$/i.test(file.name);
     if (!validExt) {
+      setUploadNoticeTone('error');
       setUploadNotice(t.uploadErrorFormat);
       return;
     }
 
-    const rawText = await file.text();
-    const formatted = formatUploadedContent(file.name, rawText).trim();
+    let formatted = '';
+    let authorLabel = 'Local File Upload';
+
+    if (/\.pdf$/i.test(file.name)) {
+      const { extractTextFromPdf } = await import('../engines/pdfParserEngine');
+      const buffer = await file.arrayBuffer();
+      const pdfResult = await extractTextFromPdf(buffer);
+      if (pdfResult.encrypted || !pdfResult.text.trim()) {
+        setUploadNoticeTone('error');
+        setUploadNotice(
+          pdfResult.warning ??
+            'Could not extract text streams from this PDF.'
+        );
+        return;
+      }
+      formatted = `# ${file.name.replace(/\.pdf$/i, '')}\n\n${pdfResult.text}`;
+      authorLabel = `Client PDF Parser (${pdfResult.pageCount}p)`;
+      setUploadNoticeTone('info');
+      setUploadNotice(
+        `${t.pdfParsedNotice}: ${pdfResult.pageCount}p · ${countWords(
+          pdfResult.text
+        )} ${t.wordsLabel}${
+          pdfResult.flateStreamsInflated > 0
+            ? ` · ${pdfResult.flateStreamsInflated} Flate`
+            : ''
+        }`
+      );
+    } else {
+      const rawText = await file.text();
+      formatted = formatUploadedContent(file.name, rawText).trim();
+      setUploadNotice(null);
+    }
+
     if (!formatted) return;
 
     const baseName = file.name.replace(/\.[^.]+$/, '');
@@ -126,12 +158,37 @@ export const LeftCorpusPane: React.FC<LeftCorpusPaneProps> = ({
       category: 'custom',
       sourceFile: file.name,
       updatedAt: new Date().toISOString().slice(0, 10),
-      author: 'Local File Upload',
+      author: authorLabel,
       content: formatted,
       enabled: true,
       isBuiltIn: false,
     });
-    setUploadNotice(null);
+  };
+
+  const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    await ingestFileObject(file);
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    if (!isDraggingFile) setIsDraggingFile(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDraggingFile(false);
+  };
+
+  const handleDrop = async (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDraggingFile(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) {
+      await ingestFileObject(file);
+    }
   };
 
   return (
@@ -144,8 +201,18 @@ export const LeftCorpusPane: React.FC<LeftCorpusPaneProps> = ({
     >
       {/* Corpus Header & Actions */}
       <div
-        className="px-3.5 py-3 border-b shrink-0"
-        style={{ borderColor: 'var(--border-hairline)' }}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+        className="px-3.5 py-3 border-b shrink-0 transition-colors"
+        style={{
+          borderColor: isDraggingFile
+            ? 'var(--accent-burgundy)'
+            : 'var(--border-hairline)',
+          backgroundColor: isDraggingFile
+            ? 'var(--accent-burgundy-soft)'
+            : 'transparent',
+        }}
       >
         <div className="flex items-center justify-between gap-2 mb-2.5">
           <div className="flex items-center gap-1.5 min-w-0">
@@ -170,7 +237,8 @@ export const LeftCorpusPane: React.FC<LeftCorpusPaneProps> = ({
           <input
             ref={fileInputRef}
             type="file"
-            accept=".txt,.md,.json,.csv"
+            data-testid="corpus-file-input"
+            accept=".pdf,.txt,.md,.json,.csv"
             onChange={handleFileSelected}
             className="hidden"
             aria-label={t.uploadFile}
@@ -201,10 +269,23 @@ export const LeftCorpusPane: React.FC<LeftCorpusPaneProps> = ({
           </button>
         </div>
 
+        <p
+          className="text-[10px] font-mono-code mt-1.5 truncate"
+          style={{ color: 'var(--ink-muted)' }}
+        >
+          {t.uploadDropHint}
+        </p>
+
         {uploadNotice && (
           <p
-            className="text-[11px] mt-2 font-medium"
-            style={{ color: 'var(--accent-burgundy)' }}
+            data-testid="upload-notice"
+            className="text-[11px] mt-1.5 font-medium break-words"
+            style={{
+              color:
+                uploadNoticeTone === 'error'
+                  ? 'var(--accent-burgundy)'
+                  : 'var(--accent-forest)',
+            }}
           >
             {uploadNotice}
           </p>

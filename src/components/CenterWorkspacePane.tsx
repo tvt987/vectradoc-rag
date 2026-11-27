@@ -1,21 +1,28 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import type { Translations } from '../i18n/translations';
 import type {
+  ByokSessionConfig,
   ChatTurn,
   CitationRef,
   CorpusDocument,
+  DocumentChunk,
   Locale,
   RetrievalConfig,
 } from '../types/rag';
+import { DocumentChunkMinimap } from './DocumentChunkMinimap';
 import {
   AlertTriangleIcon,
   BookOpenIcon,
   CheckCircleIcon,
+  ChevronDownIcon,
   CloseIcon,
+  KeyBoltIcon,
   LockIcon,
   SearchSendIcon,
   ShieldCheckIcon,
 } from './Icons';
+
+const ByokDrawer = lazy(() => import('./ByokDrawer'));
 
 export interface ActiveHighlight {
   docId: string;
@@ -34,11 +41,17 @@ interface CenterWorkspacePaneProps {
   activeTurnId: string | null;
   retrievalConfig: RetrievalConfig;
   indexedDocuments: CorpusDocument[];
+  chunks: DocumentChunk[];
   activeHighlight: ActiveHighlight | null;
   readerDocId: string | null;
+  byokConfig: ByokSessionConfig;
+  isByokStreaming: boolean;
+  onByokConfigChange: (next: ByokSessionConfig) => void;
+  onStopByokStreaming: () => void;
   onSubmitQuery: (query: string) => void;
   onSelectTurn: (turnId: string) => void;
   onClickCitation: (citation: CitationRef, turnId: string) => void;
+  onJumpToChunk: (chunk: DocumentChunk, citation?: CitationRef) => void;
   onCloseReader: () => void;
   onClearChat: () => void;
 }
@@ -70,22 +83,57 @@ export const CenterWorkspacePane: React.FC<CenterWorkspacePaneProps> = ({
   activeTurnId,
   retrievalConfig,
   indexedDocuments,
+  chunks,
   activeHighlight,
   readerDocId,
+  byokConfig,
+  isByokStreaming,
+  onByokConfigChange,
+  onStopByokStreaming,
   onSubmitQuery,
   onSelectTurn,
   onClickCitation,
+  onJumpToChunk,
   onCloseReader,
   onClearChat,
 }) => {
   const [inputValue, setInputValue] = useState('');
   const [viewMode, setViewMode] = useState<CenterMode>('split');
+  const [byokDrawerOpen, setByokDrawerOpen] = useState(false);
   const markRef = useRef<HTMLElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
 
   const readerDoc = readerDocId
     ? indexedDocuments.find((d) => d.id === readerDocId) ?? null
     : null;
+
+  const activeTurn = useMemo(
+    () => turns.find((turn) => turn.id === activeTurnId) ?? turns[turns.length - 1] ?? null,
+    [turns, activeTurnId]
+  );
+
+  const readerDocChunks = useMemo(() => {
+    if (!readerDoc) return [];
+    return chunks.filter((c) => c.docId === readerDoc.id);
+  }, [chunks, readerDoc]);
+
+  const citedByChunkId = useMemo(() => {
+    const map = new Map<string, CitationRef>();
+    if (!activeTurn) return map;
+    for (const cit of activeTurn.answer.citations) {
+      map.set(cit.chunkId, cit);
+    }
+    return map;
+  }, [activeTurn]);
+
+  const retrievedChunkIds = useMemo(() => {
+    const set = new Set<string>();
+    if (!activeTurn) return set;
+    for (const res of activeTurn.retrieval.results) {
+      set.add(res.chunk.id);
+    }
+    return set;
+  }, [activeTurn]);
 
   const showReader =
     (viewMode === 'reader' || (viewMode === 'split' && readerDoc !== null));
@@ -231,7 +279,40 @@ export const CenterWorkspacePane: React.FC<CenterWorkspacePaneProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          {/* Collapsible Optional BYOK Toggle */}
+          <button
+            type="button"
+            data-testid="byok-drawer-toggle"
+            onClick={() => setByokDrawerOpen((v) => !v)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-medium transition-colors cursor-pointer"
+            style={{
+              backgroundColor:
+                byokConfig.enabled && byokConfig.apiKey.trim()
+                  ? 'var(--accent-burgundy-soft)'
+                  : 'var(--bg-sheet)',
+              borderColor:
+                byokConfig.enabled && byokConfig.apiKey.trim()
+                  ? 'var(--accent-burgundy-border)'
+                  : 'var(--border-hairline)',
+              color:
+                byokConfig.enabled && byokConfig.apiKey.trim()
+                  ? 'var(--accent-burgundy)'
+                  : 'var(--ink-secondary)',
+            }}
+          >
+            <KeyBoltIcon className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden md:inline truncate max-w-[190px]">
+              {t.byokDrawerToggle}
+            </span>
+            <span className="md:hidden">BYOK</span>
+            <ChevronDownIcon
+              className={`w-3 h-3 transition-transform ${
+                byokDrawerOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
           <div
             className="inline-flex rounded-md border p-0.5 text-[11px] font-medium"
             style={{
@@ -281,6 +362,32 @@ export const CenterWorkspacePane: React.FC<CenterWorkspacePaneProps> = ({
           )}
         </div>
       </div>
+
+      {/* Collapsible Lazy-Loaded BYOK Streaming Drawer */}
+      {byokDrawerOpen && (
+        <Suspense
+          fallback={
+            <div
+              className="shrink-0 border-b px-4 py-2 text-[11px] font-mono-code"
+              style={{
+                backgroundColor: 'var(--bg-subtle)',
+                borderColor: 'var(--border-hairline)',
+                color: 'var(--ink-muted)',
+              }}
+            >
+              Loading BYOK connector...
+            </div>
+          }
+        >
+          <ByokDrawer
+            t={t}
+            config={byokConfig}
+            onChange={onByokConfigChange}
+            isStreaming={isByokStreaming}
+            onStopStreaming={onStopByokStreaming}
+          />
+        </Suspense>
+      )}
 
       {/* Main Split Content: Q&A Stream + Verbatim Document Passage Reader */}
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
@@ -463,6 +570,34 @@ export const CenterWorkspacePane: React.FC<CenterWorkspacePaneProps> = ({
                           </span>
                         )}
 
+                        {turn.isStreaming && (
+                          <span
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono-code font-semibold border"
+                            style={{
+                              backgroundColor: 'var(--accent-burgundy-soft)',
+                              borderColor: 'var(--accent-burgundy-border)',
+                              color: 'var(--accent-burgundy)',
+                            }}
+                          >
+                            {t.byokStreamingBadge} · {turn.byokModel}
+                          </span>
+                        )}
+
+                        {!turn.isStreaming &&
+                          turn.synthesisMode &&
+                          turn.synthesisMode !== 'extractive' && (
+                            <span
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono-code border"
+                              style={{
+                                backgroundColor: 'var(--bg-subtle)',
+                                borderColor: 'var(--border-strong)',
+                                color: 'var(--ink-secondary)',
+                              }}
+                            >
+                              BYOK · {turn.byokModel}
+                            </span>
+                          )}
+
                         <span
                           className="ml-auto font-mono-code text-[10px]"
                           style={{ color: 'var(--ink-muted)' }}
@@ -471,6 +606,19 @@ export const CenterWorkspacePane: React.FC<CenterWorkspacePaneProps> = ({
                           {t.chunksLabel}
                         </span>
                       </div>
+
+                      {turn.byokError && (
+                        <div
+                          className="px-4 sm:px-5 py-2 border-b text-[11px] font-mono-code"
+                          style={{
+                            backgroundColor: 'var(--accent-burgundy-soft)',
+                            borderColor: 'var(--accent-burgundy-border)',
+                            color: 'var(--accent-burgundy)',
+                          }}
+                        >
+                          {turn.byokError} — {t.byokFallbackNotice}
+                        </div>
+                      )}
 
                       {/* Synthesized Answer Body with Verbatim Inline [1][2] Citations */}
                       <div className="px-4 sm:px-5 py-4 space-y-2.5 text-sm leading-[1.72]">
@@ -692,10 +840,32 @@ export const CenterWorkspacePane: React.FC<CenterWorkspacePaneProps> = ({
                     {readerDoc.sourceFile} · {readerDoc.author}
                   </span>
                 </div>
-                <div className="flex-1 overflow-y-auto px-5 py-4 min-h-0">
-                  <div className="max-w-3xl mx-auto">
-                    {renderHighlightedDocument(readerDoc)}
+                <div className="flex-1 flex min-h-0 overflow-hidden">
+                  <div className="flex-1 overflow-y-auto px-5 py-4 min-h-0 min-w-0">
+                    <div className="max-w-3xl mx-auto">
+                      {renderHighlightedDocument(readerDoc)}
+                    </div>
                   </div>
+                  {readerDocChunks.length > 0 && (
+                    <DocumentChunkMinimap
+                      t={t}
+                      docLength={readerDoc.content.length}
+                      docChunks={readerDocChunks}
+                      citedByChunkId={citedByChunkId}
+                      retrievedChunkIds={retrievedChunkIds}
+                      activeStartOffset={
+                        activeHighlight?.docId === readerDoc.id
+                          ? activeHighlight.startOffset
+                          : null
+                      }
+                      activeEndOffset={
+                        activeHighlight?.docId === readerDoc.id
+                          ? activeHighlight.endOffset
+                          : null
+                      }
+                      onJumpToChunk={onJumpToChunk}
+                    />
+                  )}
                 </div>
               </>
             ) : (

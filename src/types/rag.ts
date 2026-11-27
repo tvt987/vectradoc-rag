@@ -228,10 +228,76 @@ export interface EvalBenchmarkReport {
   results: EvalQueryResult[];
 }
 
+export type ByokProvider = 'gemini' | 'openai';
+
+export interface ByokSessionConfig {
+  enabled: boolean;
+  provider: ByokProvider;
+  model: string;
+  apiKey: string; // Stored strictly in ephemeral React state, never persisted
+}
+
 export interface ChatTurn {
   id: string;
   timestamp: string;
   query: string;
   retrieval: RetrievalResponse;
   answer: SynthesizedAnswer;
+  synthesisMode?: 'extractive' | 'byok-gemini' | 'byok-openai';
+  byokModel?: string;
+  isStreaming?: boolean;
+  byokError?: string;
+}
+
+export interface PdfExtractionResult {
+  text: string;
+  pageCount: number;
+  streamsParsed: number;
+  flateStreamsInflated: number;
+  usedFallback: boolean;
+  encrypted: boolean;
+  warning?: string;
+}
+
+export type RetrievalStrategyId =
+  | 'pure-bm25'
+  | 'pure-vector'
+  | 'hybrid-rrf'
+  | 'hybrid-rrf-rerank';
+
+export interface StrategyBenchmarkColumn {
+  id: RetrievalStrategyId;
+  label: string;
+  alpha: number;
+  enableReranker: boolean;
+  top1DocCode: string | null;
+  top1Heading: string | null;
+  top1ChunkId: string | null;
+  top1Score: number;
+  faithfulnessScore: number;
+  contextCoverage: number;
+  latencyMs: number;
+  results: RetrievedChunk[];
+}
+
+export interface StrategyRankDeltaRow {
+  chunkId: string;
+  docId: string;
+  docCode: string;
+  heading: string;
+  startOffset: number;
+  endOffset: number;
+  ranks: Record<RetrievalStrategyId, number | null>;
+  /** Rank improvement moving from Pure BM25 baseline -> Hybrid RRF + Reranker (positive = climbed up) */
+  deltaVsBm25: number | null;
+  status: 'climbed' | 'dropped' | 'steady' | 'new' | 'lost';
+  bestScore: number;
+  bestRetrieved: RetrievedChunk;
+}
+
+export interface StrategyComparisonReport {
+  query: string;
+  columns: StrategyBenchmarkColumn[];
+  rankMatrix: StrategyRankDeltaRow[];
+  totalLatencyMs: number;
 }

@@ -60,9 +60,48 @@ export interface Translations {
 
   // Right pane tabs
   tabRetrieval: string;
+  tabCompare: string;
   tabAudit: string;
   tabGuard: string;
   tabEval: string;
+
+  // 4-Way Strategy Comparator
+  compareTitle: string;
+  compareDesc: string;
+  compareNoQuery: string;
+  compareTop1Label: string;
+  compareScoreLabel: string;
+  compareFaithLabel: string;
+  compareLatencyLabel: string;
+  compareRankMatrixTitle: string;
+  compareApplyPreset: string;
+  compareDeltaLabel: string;
+
+  // Document Chunk Minimap
+  minimapTitle: string;
+  minimapCitedLegend: string;
+  minimapJumpHint: string;
+
+  // Optional BYOK Streaming Drawer
+  byokDrawerToggle: string;
+  byokDrawerTitle: string;
+  byokMemoryNotice: string;
+  byokModeLabel: string;
+  byokModeExtractive: string;
+  byokModeLive: string;
+  byokProviderLabel: string;
+  byokModelLabel: string;
+  byokApiKeyLabel: string;
+  byokApiKeyPlaceholder: string;
+  byokClearKey: string;
+  byokStreamingBadge: string;
+  byokStopStream: string;
+  byokZeroCostBadge: string;
+  byokFallbackNotice: string;
+
+  // PDF Ingestion
+  pdfParsedNotice: string;
+  uploadDropHint: string;
 
   // Retrieval tab
   hybridFusionTitle: string;
@@ -193,9 +232,46 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     abstainedLabel: 'Abstained (Insufficient Evidence)',
 
     tabRetrieval: 'Retrieval',
+    tabCompare: 'A/B Matrix',
     tabAudit: 'Faithfulness',
     tabGuard: 'PII & Guard',
     tabEval: 'Eval Suite',
+
+    compareTitle: '4-Way Retrieval Strategy Matrix',
+    compareDesc:
+      'Live A/B benchmark comparing Pure BM25, Pure Vector Cosine, Hybrid RRF, and Hybrid RRF + Cross-Encoder Reranker on the active query.',
+    compareNoQuery:
+      'Run a research query in the workspace to benchmark all 4 retrieval strategies side-by-side with rank deltas, faithfulness, and latency.',
+    compareTop1Label: 'Top-1',
+    compareScoreLabel: 'Score',
+    compareFaithLabel: 'Faith.',
+    compareLatencyLabel: 'Latency',
+    compareRankMatrixTitle: 'Chunk Rank Delta Matrix (BM25 -> Hybrid+Rerank)',
+    compareApplyPreset: 'Apply',
+    compareDeltaLabel: 'Delta',
+
+    minimapTitle: 'Chunk Map',
+    minimapCitedLegend: 'Cited',
+    minimapJumpHint: 'Click any marker to jump directly to chunk span',
+
+    byokDrawerToggle: 'Live LLM Synthesis (Optional BYOK)',
+    byokDrawerTitle: 'Optional BYOK Streaming Connector',
+    byokMemoryNotice: 'Session RAM only — key is never persisted to localStorage or cookies.',
+    byokModeLabel: 'Synthesis Mode',
+    byokModeExtractive: 'Zero-Cost Extractive (Default)',
+    byokModeLive: 'Live BYOK Stream',
+    byokProviderLabel: 'Provider',
+    byokModelLabel: 'Model',
+    byokApiKeyLabel: 'API Key (Session Memory)',
+    byokApiKeyPlaceholder: 'Paste Gemini or OpenAI API key...',
+    byokClearKey: 'Clear Key',
+    byokStreamingBadge: 'Streaming Live',
+    byokStopStream: 'Stop',
+    byokZeroCostBadge: '0-Cost Extractive',
+    byokFallbackNotice: 'Fell back to deterministic extractive synthesis.',
+
+    pdfParsedNotice: 'Extracted PDF text client-side',
+    uploadDropHint: 'Drop .pdf, .md, .txt, .json, or .csv',
 
     hybridFusionTitle: 'Hybrid RRF & Reranker Controls',
     pureLexical: '0.0 Lexical',
@@ -262,7 +338,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       '# Custom Policy or Technical Spec\n\n## Section 1\nPaste raw text here. VectraDoc AI will chunk, scan for PII, build BM25 + Vector indices, and track exact character offsets instantaneously...',
     modalCancel: 'Cancel',
     modalIngest: 'Ingest & Index',
-    uploadErrorFormat: 'Supported formats: .txt, .md, .json, .csv',
+    uploadErrorFormat: 'Supported formats: .pdf, .txt, .md, .json, .csv',
   },
 
   vi: {
@@ -326,9 +402,46 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     abstainedLabel: 'Từ chối trả lời (Thiếu căn cứ)',
 
     tabRetrieval: 'Truy xuất',
+    tabCompare: 'So sánh A/B',
     tabAudit: 'Trung thực',
     tabGuard: 'PII & Bảo mật',
     tabEval: 'Đánh giá IR',
+
+    compareTitle: 'Ma trận So sánh 4 Chiến lược Truy xuất',
+    compareDesc:
+      'Đo trực tiếp Pure BM25, Pure Vector Cosine, Hybrid RRF và Hybrid RRF + Reranker trên câu hỏi đang chọn.',
+    compareNoQuery:
+      'Hãy gửi một truy vấn ở khung giữa để so sánh song song 4 chiến lược truy xuất, biến động thứ hạng, độ trung thực và độ trễ.',
+    compareTop1Label: 'Top-1',
+    compareScoreLabel: 'Điểm',
+    compareFaithLabel: 'Trung thực',
+    compareLatencyLabel: 'Độ trễ',
+    compareRankMatrixTitle: 'Ma trận Chênh lệch Thứ hạng (BM25 -> Hybrid+Rerank)',
+    compareApplyPreset: 'Áp dụng',
+    compareDeltaLabel: 'Biến động',
+
+    minimapTitle: 'Bản đồ đoạn',
+    minimapCitedLegend: 'Trích dẫn',
+    minimapJumpHint: 'Nhấn vào từng thanh để nhảy thẳng tới đoạn văn bản tương ứng',
+
+    byokDrawerToggle: 'Tổng hợp LLM trực tiếp (BYOK tùy chọn)',
+    byokDrawerTitle: 'Kết nối LLM Streaming BYOK (Tùy chọn)',
+    byokMemoryNotice: 'Chỉ lưu trong RAM phiên hiện tại — không bao giờ lưu localStorage hay cookie.',
+    byokModeLabel: 'Chế độ tổng hợp',
+    byokModeExtractive: 'Trích xuất 0đ (Mặc định)',
+    byokModeLive: 'Streaming BYOK',
+    byokProviderLabel: 'Nhà cung cấp',
+    byokModelLabel: 'Mô hình',
+    byokApiKeyLabel: 'API Key (Chỉ bộ nhớ phiên)',
+    byokApiKeyPlaceholder: 'Dán API key Gemini hoặc OpenAI...',
+    byokClearKey: 'Xóa Key',
+    byokStreamingBadge: 'Đang Stream',
+    byokStopStream: 'Dừng',
+    byokZeroCostBadge: 'Trích xuất 0đ',
+    byokFallbackNotice: 'Đã chuyển về tổng hợp trích xuất xác định.',
+
+    pdfParsedNotice: 'Đã trích xuất văn bản PDF trực tiếp trên trình duyệt',
+    uploadDropHint: 'Kéo thả tệp .pdf, .md, .txt, .json hoặc .csv',
 
     hybridFusionTitle: 'Điều chỉnh Hybrid RRF & Reranker',
     pureLexical: '0.0 Từ khóa',
@@ -395,6 +508,6 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       '# Tài liệu kỹ thuật hoặc Chính sách\n\n## Mục 1\nDán văn bản tại đây. VectraDoc AI sẽ tự cắt đoạn, quét PII, lập chỉ mục BM25 + Vector và theo dõi vị trí ký tự chính xác tức thì...',
     modalCancel: 'Hủy',
     modalIngest: 'Nạp & Lập chỉ mục',
-    uploadErrorFormat: 'Định dạng hỗ trợ: .txt, .md, .json, .csv',
+    uploadErrorFormat: 'Định dạng hỗ trợ: .pdf, .txt, .md, .json, .csv',
   },
 };

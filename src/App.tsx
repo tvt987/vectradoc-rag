@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CenterWorkspacePane,
   type ActiveHighlight,
@@ -11,18 +11,18 @@ import {
   type InspectorTab,
 } from './components/RightInspectorPane';
 import { BUILT_IN_DOCUMENTS } from './data/corpusDocuments';
-import { EVAL_DATASET_12 } from './data/evalDataset';
 import { chunkCorpus } from './engines/chunkingEngine';
 import { synthesizeGroundedAnswer } from './engines/citationSynthesisEngine';
-import { runEvalBenchmark } from './engines/evalHarnessEngine';
 import { buildHybridIndex, retrieveHybrid } from './engines/hybridRetrievalEngine';
 import { scanAndRedactPii } from './engines/piiGuardEngine';
 import { TRANSLATIONS } from './i18n/translations';
 import type {
+  ByokSessionConfig,
   ChatTurn,
   ChunkingConfig,
   CitationRef,
   CorpusDocument,
+  DocumentChunk,
   EvalBenchmarkReport,
   Locale,
   PiiFinding,
@@ -57,6 +57,16 @@ export function App() {
   const [redactAnswers, setRedactAnswers] = useState<boolean>(true);
   const [blockInjections, setBlockInjections] = useState<boolean>(true);
 
+  // Ephemeral BYOK session config (strictly in React memory, never persisted)
+  const [byokConfig, setByokConfig] = useState<ByokSessionConfig>({
+    enabled: false,
+    provider: 'gemini',
+    model: 'gemini-2.0-flash',
+    apiKey: '',
+  });
+  const [isByokStreaming, setIsByokStreaming] = useState<boolean>(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
   // Workspace interactive states
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [activeTurnId, setActiveTurnId] = useState<string | null>(null);
@@ -73,6 +83,12 @@ export function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
 
   // Scan raw active documents for PII ledger visibility
   const corpusPiiFindings = useMemo(() => {
@@ -107,13 +123,17 @@ export function App() {
     };
   }, [indexedDocuments, chunkingConfig]);
 
-  // Live re-evaluate active turn when alpha, reranker, chunking, or guard settings change
+  // Live re-evaluate active extractive turn when alpha, reranker, chunking, or guard settings change
   useEffect(() => {
     if (!activeTurnId) return;
     setTurns((prev) =>
       prev.map((turn) => {
         if (turn.id !== activeTurnId) return turn;
+        if (turn.isStreaming) return turn;
         const retrieval = retrieveHybrid(hybridIndex, turn.query, retrievalConfig);
+        if (turn.synthesisMode && turn.synthesisMode !== 'extractive') {
+          return { ...turn, retrieval };
+        }
         const answer = synthesizeGroundedAnswer(turn.query, retrieval.results, {
           enablePiiGuard: redactAnswers,
           blockPromptInjection: blockInjections,
@@ -134,27 +154,55 @@ export function App() {
     [turns, activeTurnId]
   );
 
+  const handleStopByokStreaming = () => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setIsByokStreaming(false);
+  };
+
   const handleSubmitQuery = (query: string) => {
     const retrieval = retrieveHybrid(hybridIndex, query, retrievalConfig);
-    const answer = synthesizeGroundedAnswer(query, retrieval.results, {
+    const extractiveAnswer = synthesizeGroundedAnswer(query, retrieval.results, {
       enablePiiGuard: redactAnswers,
       blockPromptInjection: blockInjections,
     });
 
+    const useLiveByok =
+      byokConfig.enabled &&
+      byokConfig.apiKey.trim().length > 0 &&
+      !extractiveAnswer.injectionBlocked &&
+      !extractiveAnswer.audit.abstained &&
+      retrieval.results.length > 0;
+
+    const turnId = `turn-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
     const newTurn: ChatTurn = {
-      id: `turn-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: turnId,
       timestamp: new Date().toISOString(),
       query,
       retrieval,
-      answer,
+      answer: useLiveByok
+        ? {
+            ...extractiveAnswer,
+            segments: [],
+            plainText: 'Streaming grounded response...',
+          }
+        : extractiveAnswer,
+      synthesisMode: useLiveByok
+        ? byokConfig.provider === 'gemini'
+          ? 'byok-gemini'
+          : 'byok-openai'
+        : 'extractive',
+      byokModel: useLiveByok ? byokConfig.model : undefined,
+      isStreaming: useLiveByok,
     };
 
     setTurns((prev) => [...prev, newTurn]);
-    setActiveTurnId(newTurn.id);
+    setActiveTurnId(turnId);
 
     // Auto-highlight citation [1] if available for seamless research inspection
-    if (answer.citations.length > 0) {
-      const first = answer.citations[0];
+    if (extractiveAnswer.citations.length > 0) {
+      const first = extractiveAnswer.citations[0];
       setReaderDocId(first.docId);
       setActiveHighlight({
         docId: first.docId,
@@ -165,6 +213,78 @@ export function App() {
         citationNumber: first.citationNumber,
         heading: first.heading,
       });
+    }
+
+    if (useLiveByok) {
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      setIsByokStreaming(true);
+
+      void (async () => {
+        try {
+          const { streamByokGroundedAnswer } = await import(
+            './engines/byokLlmEngine'
+          );
+          const streamedAnswer = await streamByokGroundedAnswer({
+            provider: byokConfig.provider,
+            apiKey: byokConfig.apiKey,
+            model: byokConfig.model,
+            query,
+            retrievedChunks: retrieval.results,
+            enablePiiGuard: redactAnswers,
+            signal: controller.signal,
+            onToken: (partial) => {
+              setTurns((prev) =>
+                prev.map((item) =>
+                  item.id === turnId
+                    ? {
+                        ...item,
+                        answer: {
+                          ...item.answer,
+                          plainText: partial,
+                        },
+                      }
+                    : item
+                )
+              );
+            },
+          });
+
+          setTurns((prev) =>
+            prev.map((item) =>
+              item.id === turnId
+                ? {
+                    ...item,
+                    answer: streamedAnswer,
+                    isStreaming: false,
+                  }
+                : item
+            )
+          );
+        } catch (err) {
+          const msg =
+            err instanceof Error ? err.message : 'BYOK streaming error';
+          setTurns((prev) =>
+            prev.map((item) =>
+              item.id === turnId
+                ? {
+                    ...item,
+                    answer: extractiveAnswer,
+                    synthesisMode: 'extractive',
+                    isStreaming: false,
+                    byokError: msg,
+                  }
+                : item
+            )
+          );
+        } finally {
+          setIsByokStreaming(false);
+          if (abortControllerRef.current === controller) {
+            abortControllerRef.current = null;
+          }
+        }
+      })();
     }
   };
 
@@ -179,6 +299,19 @@ export function App() {
       sentenceEndOffset: citation.sentenceEndOffset,
       citationNumber: citation.citationNumber,
       heading: citation.heading,
+    });
+  };
+
+  const handleJumpToChunk = (chunk: DocumentChunk, citation?: CitationRef) => {
+    setReaderDocId(chunk.docId);
+    setActiveHighlight({
+      docId: chunk.docId,
+      startOffset: chunk.startOffset,
+      endOffset: chunk.endOffset,
+      sentenceStartOffset: citation?.sentenceStartOffset,
+      sentenceEndOffset: citation?.sentenceEndOffset,
+      citationNumber: citation?.citationNumber,
+      heading: chunk.heading,
     });
   };
 
@@ -222,7 +355,11 @@ export function App() {
     setMobilePane('workspace');
   };
 
-  const handleRunEvalBenchmark = () => {
+  const handleRunEvalBenchmark = async () => {
+    const [{ runEvalBenchmark }, { EVAL_DATASET_12 }] = await Promise.all([
+      import('./engines/evalHarnessEngine'),
+      import('./data/evalDataset'),
+    ]);
     const report = runEvalBenchmark(
       hybridIndex,
       EVAL_DATASET_12,
@@ -295,7 +432,7 @@ export function App() {
       </div>
 
       {/* Main 3-Pane Desktop Research Split / Responsive Mobile Single Pane */}
-      <div className="flex-1 min-h-0 w-full grid grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)_370px] overflow-hidden">
+      <div className="flex-1 min-h-0 w-full grid grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)_390px] overflow-hidden">
         {/* Left Pane: Document Corpus & Chunking Settings */}
         <div
           className={`${
@@ -319,7 +456,7 @@ export function App() {
           />
         </div>
 
-        {/* Center Pane: Grounded Q&A Chat + Verbatim Citation Passage Reader */}
+        {/* Center Pane: Grounded Q&A Chat + Verbatim Citation Passage Reader + Chunk Minimap */}
         <div
           className={`${
             mobilePane === 'workspace' ? 'flex' : 'hidden'
@@ -332,13 +469,20 @@ export function App() {
             activeTurnId={activeTurn?.id ?? null}
             retrievalConfig={retrievalConfig}
             indexedDocuments={indexedDocuments}
+            chunks={chunks}
             activeHighlight={activeHighlight}
             readerDocId={readerDocId}
+            byokConfig={byokConfig}
+            isByokStreaming={isByokStreaming}
+            onByokConfigChange={setByokConfig}
+            onStopByokStreaming={handleStopByokStreaming}
             onSubmitQuery={handleSubmitQuery}
             onSelectTurn={setActiveTurnId}
             onClickCitation={handleClickCitation}
+            onJumpToChunk={handleJumpToChunk}
             onCloseReader={() => setReaderDocId(null)}
             onClearChat={() => {
+              handleStopByokStreaming();
               setTurns([]);
               setActiveTurnId(null);
               setActiveHighlight(null);
@@ -346,7 +490,7 @@ export function App() {
           />
         </div>
 
-        {/* Right Pane: Live Retrieval, Faithfulness Audit, PII Guard & IR Eval Suite */}
+        {/* Right Pane: Retrieval, 4-Way A/B Matrix, Faithfulness Audit, PII Guard & IR Eval Suite */}
         <div
           className={`${
             mobilePane === 'inspector' ? 'flex' : 'hidden'
@@ -357,6 +501,7 @@ export function App() {
             activeTab={inspectorTab}
             onTabChange={setInspectorTab}
             activeTurn={activeTurn}
+            hybridIndex={hybridIndex}
             retrievalConfig={retrievalConfig}
             onRetrievalConfigChange={setRetrievalConfig}
             onInspectRetrievedChunk={handleInspectRetrievedChunk}
@@ -368,7 +513,9 @@ export function App() {
             onToggleBlockInjections={() => setBlockInjections((v) => !v)}
             corpusPiiFindings={corpusPiiFindings}
             evalReport={evalReport}
-            onRunEvalBenchmark={handleRunEvalBenchmark}
+            onRunEvalBenchmark={() => {
+              void handleRunEvalBenchmark();
+            }}
           />
         </div>
       </div>

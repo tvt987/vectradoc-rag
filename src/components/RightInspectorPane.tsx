@@ -1,10 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { auditClaimsAgainstSources } from '../engines/citationSynthesisEngine';
-import {
-  exportEvalReportToCsv,
-  exportEvalReportToJson,
-} from '../engines/evalHarnessEngine';
-import { triggerTextDownload } from '../engines/exportUtils';
+import type { HybridIndex } from '../engines/hybridRetrievalEngine';
 import { scanAndRedactPii, scanPromptInjection } from '../engines/piiGuardEngine';
 import type { Translations } from '../i18n/translations';
 import type {
@@ -19,19 +15,24 @@ import {
   AlertTriangleIcon,
   BarChartIcon,
   CheckCircleIcon,
-  DownloadIcon,
-  PlayIcon,
+  CompareColumnsIcon,
   ShieldCheckIcon,
   SlidersIcon,
 } from './Icons';
 
-export type InspectorTab = 'retrieval' | 'audit' | 'guard' | 'eval';
+const StrategyComparatorPanel = lazy(
+  () => import('./StrategyComparatorPanel')
+);
+const EvalSuitePanel = lazy(() => import('./EvalSuitePanel'));
+
+export type InspectorTab = 'retrieval' | 'compare' | 'audit' | 'guard' | 'eval';
 
 interface RightInspectorPaneProps {
   t: Translations;
   activeTab: InspectorTab;
   onTabChange: (tab: InspectorTab) => void;
   activeTurn: ChatTurn | null;
+  hybridIndex: HybridIndex;
   retrievalConfig: RetrievalConfig;
   onRetrievalConfigChange: (next: RetrievalConfig) => void;
   onInspectRetrievedChunk: (item: RetrievedChunk) => void;
@@ -65,6 +66,7 @@ export const RightInspectorPane: React.FC<RightInspectorPaneProps> = ({
   activeTab,
   onTabChange,
   activeTurn,
+  hybridIndex,
   retrievalConfig,
   onRetrievalConfigChange,
   onInspectRetrievedChunk,
@@ -130,26 +132,6 @@ export const RightInspectorPane: React.FC<RightInspectorPaneProps> = ({
     );
   }, [activeTurn]);
 
-  const handleExportCsv = () => {
-    if (!evalReport) return;
-    const csv = exportEvalReportToCsv(evalReport);
-    triggerTextDownload(
-      `vectradoc-eval-benchmark-${new Date().toISOString().slice(0, 10)}.csv`,
-      csv,
-      'text/csv;charset=utf-8'
-    );
-  };
-
-  const handleExportJson = () => {
-    if (!evalReport) return;
-    const json = exportEvalReportToJson(evalReport);
-    triggerTextDownload(
-      `vectradoc-eval-benchmark-${new Date().toISOString().slice(0, 10)}.json`,
-      json,
-      'application/json;charset=utf-8'
-    );
-  };
-
   return (
     <aside
       className="no-print flex flex-col h-full border-l overflow-hidden min-w-0"
@@ -158,10 +140,10 @@ export const RightInspectorPane: React.FC<RightInspectorPaneProps> = ({
         borderColor: 'var(--border-hairline)',
       }}
     >
-      {/* 4-Tab Editorial Inspector Nav */}
+      {/* 5-Tab Editorial Inspector Nav */}
       <nav
         aria-label="Inspector Tabs"
-        className="shrink-0 grid grid-cols-4 border-b"
+        className="shrink-0 grid grid-cols-5 border-b"
         style={{
           backgroundColor: 'var(--bg-paper)',
           borderColor: 'var(--border-hairline)',
@@ -170,6 +152,7 @@ export const RightInspectorPane: React.FC<RightInspectorPaneProps> = ({
         {(
           [
             ['retrieval', t.tabRetrieval, SlidersIcon],
+            ['compare', t.tabCompare, CompareColumnsIcon],
             ['audit', t.tabAudit, CheckCircleIcon],
             ['guard', t.tabGuard, ShieldCheckIcon],
             ['eval', t.tabEval, BarChartIcon],
@@ -182,7 +165,7 @@ export const RightInspectorPane: React.FC<RightInspectorPaneProps> = ({
               type="button"
               data-testid={`inspector-tab-${id}`}
               onClick={() => onTabChange(id)}
-              className="flex flex-col items-center justify-center gap-1 py-2.5 px-1 text-[10px] font-semibold border-b-2 transition-colors cursor-pointer min-w-0"
+              className="flex flex-col items-center justify-center gap-1 py-2.5 px-0.5 text-[9.5px] font-semibold border-b-2 transition-colors cursor-pointer min-w-0"
               style={{
                 borderBottomColor: selected
                   ? 'var(--accent-burgundy)'
@@ -521,7 +504,42 @@ export const RightInspectorPane: React.FC<RightInspectorPaneProps> = ({
           </>
         )}
 
-        {/* TAB 2: FAITHFULNESS & GROUNDEDNESS AUDIT */}
+        {/* TAB 2: 4-WAY RETRIEVAL STRATEGY COMPARATOR (LAZY-LOADED) */}
+        {activeTab === 'compare' && (
+          <Suspense
+            fallback={
+              <div
+                className="rounded-lg border p-4 text-xs font-mono-code text-center"
+                style={{
+                  backgroundColor: 'var(--bg-paper)',
+                  borderColor: 'var(--border-hairline)',
+                  color: 'var(--ink-muted)',
+                }}
+              >
+                Loading 4-way comparator...
+              </div>
+            }
+          >
+            <StrategyComparatorPanel
+              t={t}
+              hybridIndex={hybridIndex}
+              activeTurn={activeTurn}
+              retrievalConfig={retrievalConfig}
+              redactAnswers={redactAnswers}
+              blockInjections={blockInjections}
+              onApplyPreset={(alpha, enableReranker) =>
+                onRetrievalConfigChange({
+                  ...retrievalConfig,
+                  alpha,
+                  enableReranker,
+                })
+              }
+              onInspectRetrievedChunk={onInspectRetrievedChunk}
+            />
+          </Suspense>
+        )}
+
+        {/* TAB 3: FAITHFULNESS & GROUNDEDNESS AUDIT */}
         {activeTab === 'audit' && (
           <>
             <div
@@ -915,196 +933,28 @@ export const RightInspectorPane: React.FC<RightInspectorPaneProps> = ({
           </>
         )}
 
-        {/* TAB 4: 12-QUERY RAG IR EVAL BENCHMARK SUITE */}
+        {/* TAB 5: 12-QUERY RAG IR EVAL BENCHMARK SUITE (LAZY-LOADED) */}
         {activeTab === 'eval' && (
-          <>
-            <div
-              className="rounded-lg border p-3 space-y-3"
-              style={{
-                backgroundColor: 'var(--bg-sheet)',
-                borderColor: 'var(--border-hairline)',
-              }}
-            >
-              <div>
-                <h3 className="font-editorial text-sm font-semibold">
-                  {t.evalTitle}
-                </h3>
-                <p
-                  className="text-[11px] leading-snug mt-1"
-                  style={{ color: 'var(--ink-muted)' }}
-                >
-                  {t.evalDesc}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                data-testid="run-eval-benchmark-btn"
-                onClick={onRunEvalBenchmark}
-                className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-md text-xs font-semibold text-white transition-opacity hover:opacity-90 cursor-pointer"
-                style={{ backgroundColor: 'var(--accent-burgundy)' }}
-              >
-                <PlayIcon className="w-3.5 h-3.5" />
-                <span>{t.runBenchmark}</span>
-              </button>
-
-              {evalReport && (
-                <div className="grid grid-cols-2 gap-1.5">
-                  <button
-                    type="button"
-                    data-testid="export-eval-csv-btn"
-                    onClick={handleExportCsv}
-                    className="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded border text-[11px] font-medium cursor-pointer"
-                    style={{
-                      backgroundColor: 'var(--bg-paper)',
-                      borderColor: 'var(--border-strong)',
-                      color: 'var(--ink-primary)',
-                    }}
-                  >
-                    <DownloadIcon className="w-3.5 h-3.5" />
-                    <span className="truncate">{t.exportCsv}</span>
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="export-eval-json-btn"
-                    onClick={handleExportJson}
-                    className="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded border text-[11px] font-medium cursor-pointer"
-                    style={{
-                      backgroundColor: 'var(--bg-paper)',
-                      borderColor: 'var(--border-strong)',
-                      color: 'var(--ink-primary)',
-                    }}
-                  >
-                    <DownloadIcon className="w-3.5 h-3.5" />
-                    <span className="truncate">{t.exportJson}</span>
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {!evalReport ? (
+          <Suspense
+            fallback={
               <div
-                className="rounded-lg border p-4 text-xs leading-relaxed text-center"
+                className="rounded-lg border p-4 text-xs font-mono-code text-center"
                 style={{
                   backgroundColor: 'var(--bg-paper)',
                   borderColor: 'var(--border-hairline)',
                   color: 'var(--ink-muted)',
                 }}
               >
-                {t.evalNotRun}
+                Loading IR eval benchmark...
               </div>
-            ) : (
-              <>
-                {/* 4 IR Metric Cards */}
-                <div
-                  className="grid grid-cols-2 gap-2 font-mono-code"
-                  data-testid="eval-metrics-grid"
-                >
-                  {[
-                    { label: 'Precision@3', value: evalReport.meanPrecisionAt3 },
-                    { label: 'Recall@5', value: evalReport.meanRecallAt5 },
-                    { label: 'MRR', value: evalReport.mrr },
-                    { label: 'NDCG@5', value: evalReport.meanNdcgAt5 },
-                  ].map((m) => (
-                    <div
-                      key={m.label}
-                      className="rounded-lg border p-2.5"
-                      style={{
-                        backgroundColor: 'var(--bg-sheet)',
-                        borderColor: 'var(--border-hairline)',
-                      }}
-                    >
-                      <div
-                        className="text-lg font-bold"
-                        style={{
-                          color:
-                            m.value >= 0.75
-                              ? 'var(--accent-forest)'
-                              : 'var(--accent-burgundy)',
-                        }}
-                      >
-                        {(m.value * 100).toFixed(1)}%
-                      </div>
-                      <div
-                        className="text-[10px]"
-                        style={{ color: 'var(--ink-muted)' }}
-                      >
-                        {m.label}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Pass Rate + Avg Latency Summary */}
-                <div
-                  className="rounded-lg border px-3 py-2 flex items-center justify-between text-[11px] font-mono-code"
-                  style={{
-                    backgroundColor: 'var(--accent-forest-soft)',
-                    borderColor: 'var(--accent-forest-border)',
-                    color: 'var(--accent-forest)',
-                  }}
-                >
-                  <span className="font-semibold">
-                    {t.passRateLabel}: {evalReport.passedQueries}/
-                    {evalReport.totalQueries} (
-                    {Math.round(evalReport.passRate * 100)}%)
-                  </span>
-                  <span>
-                    {t.avgLatencyLabel}: {evalReport.avgLatencyMs.toFixed(2)} ms
-                  </span>
-                </div>
-
-                {/* Per-Query Benchmark Ledger */}
-                <div className="space-y-1.5">
-                  {evalReport.results.map((row) => (
-                    <div
-                      key={row.id}
-                      className="rounded-lg border p-2.5 space-y-1 text-[11px]"
-                      style={{
-                        backgroundColor: 'var(--bg-sheet)',
-                        borderColor: 'var(--border-hairline)',
-                      }}
-                    >
-                      <div className="flex items-center justify-between gap-2 font-mono-code text-[10px]">
-                        <span className="font-semibold">
-                          {row.id} · {row.expectedDocCode}
-                        </span>
-                        <span
-                          className="px-1.5 py-0.5 rounded font-bold"
-                          style={{
-                            backgroundColor: row.passed
-                              ? 'var(--accent-forest-soft)'
-                              : 'var(--accent-burgundy-soft)',
-                            color: row.passed
-                              ? 'var(--accent-forest)'
-                              : 'var(--accent-burgundy)',
-                          }}
-                        >
-                          {row.passed ? 'PASS' : 'FAIL'}
-                        </span>
-                      </div>
-                      <p
-                        className="leading-snug line-clamp-2"
-                        style={{ color: 'var(--ink-secondary)' }}
-                      >
-                        {row.query}
-                      </p>
-                      <div
-                        className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono-code text-[10px]"
-                        style={{ color: 'var(--ink-muted)' }}
-                      >
-                        <span>P@3:{row.precisionAt3.toFixed(2)}</span>
-                        <span>R@5:{row.recallAt5.toFixed(2)}</span>
-                        <span>MRR:{row.reciprocalRank.toFixed(2)}</span>
-                        <span>NDCG:{row.ndcgAt5.toFixed(2)}</span>
-                        <span>{row.latencyMs.toFixed(1)}ms</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-          </>
+            }
+          >
+            <EvalSuitePanel
+              t={t}
+              evalReport={evalReport}
+              onRunEvalBenchmark={onRunEvalBenchmark}
+            />
+          </Suspense>
         )}
       </div>
     </aside>

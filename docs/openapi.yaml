@@ -1,0 +1,1026 @@
+openapi: 3.1.0
+info:
+  title: VectraDoc AI Enterprise API
+  description: Enterprise Hybrid RAG & Citation Faithfulness backend providing Okapi BM25 + TF-IDF N-Gram
+    Cosine + Reciprocal Rank Fusion (RRF), Cross-Encoder Precision Reranking, Luhn/Regex PII Redaction,
+    Prompt Injection Firewall, and 12-Query IR Evaluation.
+  version: 2.0.0
+paths:
+  /health:
+    get:
+      tags:
+      - System
+      summary: Health Check
+      description: Return service liveness, active document counts, and loaded engine capabilities.
+      operationId: health_check_health_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+  /api/v1/documents:
+    get:
+      tags:
+      - Corpus
+      summary: List Documents
+      description: List all enterprise and custom documents currently loaded in the workspace.
+      operationId: list_documents_api_v1_documents_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentListResponse'
+  /api/v1/documents/ingest:
+    post:
+      tags:
+      - Corpus
+      summary: Ingest Document
+      description: Ingest a custom document, optionally scrub PII pre-index, and rebuild Hybrid BM25 +
+        Vector index.
+      operationId: ingest_document_api_v1_documents_ingest_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IngestRequest'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngestResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/query:
+    post:
+      tags:
+      - Retrieval & Synthesis
+      summary: Query Workspace
+      description: Execute Hybrid BM25 + Vector Cosine + RRF + Rerank retrieval and grounded citation
+        synthesis.
+      operationId: query_workspace_api_v1_query_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QueryRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueryResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/eval/run:
+    post:
+      tags:
+      - Evaluation
+      summary: Run Evaluation
+      description: Run the 12-query IR benchmark returning Precision@3, Recall@5, MRR, and corpus NDCG@5.
+      operationId: run_evaluation_api_v1_eval_run_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              anyOf:
+              - $ref: '#/components/schemas/EvalRequest'
+              - type: 'null'
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvalReportResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/security/scan-pii:
+    post:
+      tags:
+      - Security
+      summary: Scan Pii Endpoint
+      description: Scan raw text for Luhn credit cards, VN CCCD, US SSN, phones, emails, API keys, and
+        prompt injections.
+      operationId: scan_pii_endpoint_api_v1_security_scan_pii_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PiiScanRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PiiScanResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+components:
+  schemas:
+    CitationSpan:
+      properties:
+        citation_number:
+          type: integer
+          title: Citation Number
+        chunk_id:
+          type: string
+          title: Chunk Id
+        doc_id:
+          type: string
+          title: Doc Id
+        doc_title:
+          type: string
+          title: Doc Title
+        doc_code:
+          type: string
+          title: Doc Code
+        heading:
+          type: string
+          title: Heading
+        start_offset:
+          type: integer
+          title: Start Offset
+        end_offset:
+          type: integer
+          title: End Offset
+        sentence_start_offset:
+          type: integer
+          title: Sentence Start Offset
+        sentence_end_offset:
+          type: integer
+          title: Sentence End Offset
+        quote:
+          type: string
+          title: Quote
+        bm25_score:
+          type: number
+          title: Bm25 Score
+        cosine_score:
+          type: number
+          title: Cosine Score
+        rrf_score:
+          type: number
+          title: Rrf Score
+        final_score:
+          type: number
+          title: Final Score
+      additionalProperties: false
+      type: object
+      required:
+      - citation_number
+      - chunk_id
+      - doc_id
+      - doc_title
+      - doc_code
+      - heading
+      - start_offset
+      - end_offset
+      - sentence_start_offset
+      - sentence_end_offset
+      - quote
+      - bm25_score
+      - cosine_score
+      - rrf_score
+      - final_score
+      title: CitationSpan
+    ClaimAuditModel:
+      properties:
+        sentence_index:
+          type: integer
+          title: Sentence Index
+        sentence:
+          type: string
+          title: Sentence
+        citation_numbers:
+          items:
+            type: integer
+          type: array
+          title: Citation Numbers
+        support_score:
+          type: integer
+          maximum: 100.0
+          minimum: 0.0
+          title: Support Score
+        verified_numbers:
+          items:
+            type: string
+          type: array
+          title: Verified Numbers
+        unverified_numbers:
+          items:
+            type: string
+          type: array
+          title: Unverified Numbers
+        supported:
+          type: boolean
+          title: Supported
+        reason:
+          type: string
+          title: Reason
+      additionalProperties: false
+      type: object
+      required:
+      - sentence_index
+      - sentence
+      - citation_numbers
+      - support_score
+      - verified_numbers
+      - unverified_numbers
+      - supported
+      - reason
+      title: ClaimAuditModel
+    DocumentListResponse:
+      properties:
+        total_documents:
+          type: integer
+          title: Total Documents
+        total_chunks:
+          type: integer
+          title: Total Chunks
+        documents:
+          items:
+            $ref: '#/components/schemas/DocumentSummary'
+          type: array
+          title: Documents
+      additionalProperties: false
+      type: object
+      required:
+      - total_documents
+      - total_chunks
+      - documents
+      title: DocumentListResponse
+    DocumentSummary:
+      properties:
+        id:
+          type: string
+          title: Id
+        title:
+          type: string
+          title: Title
+        code:
+          type: string
+          title: Code
+        category:
+          type: string
+          enum:
+          - architecture
+          - compliance
+          - security
+          - finance
+          - custom
+          title: Category
+        source_file:
+          type: string
+          title: Source File
+        updated_at:
+          type: string
+          title: Updated At
+        author:
+          type: string
+          title: Author
+        enabled:
+          type: boolean
+          title: Enabled
+        is_built_in:
+          type: boolean
+          title: Is Built In
+        word_count:
+          type: integer
+          title: Word Count
+        chunk_count:
+          type: integer
+          title: Chunk Count
+        pii_entity_count:
+          type: integer
+          title: Pii Entity Count
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - title
+      - code
+      - category
+      - source_file
+      - updated_at
+      - author
+      - enabled
+      - is_built_in
+      - word_count
+      - chunk_count
+      - pii_entity_count
+      title: DocumentSummary
+    EvalQueryResultModel:
+      properties:
+        id:
+          type: string
+          title: Id
+        query:
+          type: string
+          title: Query
+        expected_doc_id:
+          type: string
+          title: Expected Doc Id
+        expected_doc_code:
+          type: string
+          title: Expected Doc Code
+        top_retrieved_doc_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Top Retrieved Doc Id
+        top_retrieved_doc_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Top Retrieved Doc Code
+        precision_at_3:
+          type: number
+          title: Precision At 3
+        recall_at_5:
+          type: number
+          title: Recall At 5
+        reciprocal_rank:
+          type: number
+          title: Reciprocal Rank
+        ndcg_at_5:
+          type: number
+          title: Ndcg At 5
+        latency_ms:
+          type: number
+          title: Latency Ms
+        matched_facets:
+          type: integer
+          title: Matched Facets
+        total_facets:
+          type: integer
+          title: Total Facets
+        passed:
+          type: boolean
+          title: Passed
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - query
+      - expected_doc_id
+      - expected_doc_code
+      - top_retrieved_doc_id
+      - top_retrieved_doc_code
+      - precision_at_3
+      - recall_at_5
+      - reciprocal_rank
+      - ndcg_at_5
+      - latency_ms
+      - matched_facets
+      - total_facets
+      - passed
+      title: EvalQueryResultModel
+    EvalReportResponse:
+      properties:
+        timestamp:
+          type: string
+          title: Timestamp
+        strategy:
+          type: string
+          enum:
+          - recursive-paragraph
+          - fixed-word
+          - sentence-window
+          title: Strategy
+        chunk_size:
+          type: integer
+          title: Chunk Size
+        overlap:
+          type: integer
+          title: Overlap
+        alpha:
+          type: number
+          title: Alpha
+        enable_reranker:
+          type: boolean
+          title: Enable Reranker
+        total_queries:
+          type: integer
+          title: Total Queries
+        passed_queries:
+          type: integer
+          title: Passed Queries
+        pass_rate:
+          type: number
+          title: Pass Rate
+        precision_at_3:
+          type: number
+          title: Precision At 3
+        recall_at_5:
+          type: number
+          title: Recall At 5
+        mrr:
+          type: number
+          title: Mrr
+        ndcg_at_5:
+          type: number
+          title: Ndcg At 5
+        avg_latency_ms:
+          type: number
+          title: Avg Latency Ms
+        results:
+          items:
+            $ref: '#/components/schemas/EvalQueryResultModel'
+          type: array
+          title: Results
+      additionalProperties: false
+      type: object
+      required:
+      - timestamp
+      - strategy
+      - chunk_size
+      - overlap
+      - alpha
+      - enable_reranker
+      - total_queries
+      - passed_queries
+      - pass_rate
+      - precision_at_3
+      - recall_at_5
+      - mrr
+      - ndcg_at_5
+      - avg_latency_ms
+      - results
+      title: EvalReportResponse
+    EvalRequest:
+      properties:
+        strategy:
+          type: string
+          enum:
+          - recursive-paragraph
+          - fixed-word
+          - sentence-window
+          title: Strategy
+          default: recursive-paragraph
+        chunk_size:
+          type: integer
+          maximum: 400.0
+          minimum: 80.0
+          title: Chunk Size
+          default: 160
+        overlap:
+          type: integer
+          maximum: 80.0
+          minimum: 0.0
+          title: Overlap
+          default: 30
+        alpha:
+          type: number
+          maximum: 1.0
+          minimum: 0.0
+          title: Alpha
+          default: 0.5
+        top_k:
+          type: integer
+          maximum: 15.0
+          minimum: 3.0
+          title: Top K
+          default: 5
+        rrf_k:
+          type: integer
+          maximum: 200.0
+          minimum: 1.0
+          title: Rrf K
+          default: 60
+        enable_reranker:
+          type: boolean
+          title: Enable Reranker
+          default: true
+      additionalProperties: false
+      type: object
+      title: EvalRequest
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
+    HealthResponse:
+      properties:
+        status:
+          type: string
+          const: ok
+          title: Status
+          default: ok
+        service:
+          type: string
+          title: Service
+          default: vectradoc-api
+        version:
+          type: string
+          title: Version
+          default: 2.0.0
+        active_documents:
+          type: integer
+          title: Active Documents
+        total_chunks:
+          type: integer
+          title: Total Chunks
+        index_latency_ms:
+          type: number
+          title: Index Latency Ms
+        engines:
+          items:
+            type: string
+          type: array
+          title: Engines
+      additionalProperties: false
+      type: object
+      required:
+      - active_documents
+      - total_chunks
+      - index_latency_ms
+      - engines
+      title: HealthResponse
+    IngestRequest:
+      properties:
+        title:
+          type: string
+          maxLength: 240
+          minLength: 2
+          title: Title
+          description: Document title
+        code:
+          type: string
+          maxLength: 40
+          minLength: 2
+          title: Code
+          description: Short reference code
+        category:
+          type: string
+          enum:
+          - architecture
+          - compliance
+          - security
+          - finance
+          - custom
+          title: Category
+          default: custom
+        source_file:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Source File
+          default: api-ingest.md
+        author:
+          type: string
+          maxLength: 120
+          title: Author
+          default: API Client
+        content:
+          type: string
+          minLength: 10
+          title: Content
+          description: Raw UTF-8 text or Markdown content
+        redact_pii_pre_index:
+          type: boolean
+          title: Redact Pii Pre Index
+          description: Strip detected PII before chunking and indexing
+          default: false
+      additionalProperties: false
+      type: object
+      required:
+      - title
+      - code
+      - content
+      title: IngestRequest
+    IngestResponse:
+      properties:
+        document:
+          $ref: '#/components/schemas/DocumentSummary'
+        chunks_created:
+          type: integer
+          title: Chunks Created
+        pii_redacted_count:
+          type: integer
+          title: Pii Redacted Count
+        pii_findings:
+          items:
+            $ref: '#/components/schemas/PiiFindingModel'
+          type: array
+          title: Pii Findings
+        index_latency_ms:
+          type: number
+          title: Index Latency Ms
+      additionalProperties: false
+      type: object
+      required:
+      - document
+      - chunks_created
+      - pii_redacted_count
+      - pii_findings
+      - index_latency_ms
+      title: IngestResponse
+    InjectionDetectionModel:
+      properties:
+        rule_id:
+          type: string
+          title: Rule Id
+        category:
+          type: string
+          title: Category
+        severity:
+          type: string
+          enum:
+          - medium
+          - high
+          - critical
+          title: Severity
+        matched_text:
+          type: string
+          title: Matched Text
+        description:
+          type: string
+          title: Description
+      additionalProperties: false
+      type: object
+      required:
+      - rule_id
+      - category
+      - severity
+      - matched_text
+      - description
+      title: InjectionDetectionModel
+    InjectionScanModel:
+      properties:
+        safe:
+          type: boolean
+          title: Safe
+        risk_score:
+          type: integer
+          maximum: 100.0
+          minimum: 0.0
+          title: Risk Score
+        risk_level:
+          type: string
+          enum:
+          - clean
+          - low
+          - medium
+          - high
+          - critical
+          title: Risk Level
+        detections:
+          items:
+            $ref: '#/components/schemas/InjectionDetectionModel'
+          type: array
+          title: Detections
+      additionalProperties: false
+      type: object
+      required:
+      - safe
+      - risk_score
+      - risk_level
+      - detections
+      title: InjectionScanModel
+    PiiFindingModel:
+      properties:
+        type:
+          type: string
+          enum:
+          - EMAIL
+          - CREDIT_CARD
+          - VN_PHONE
+          - US_PHONE
+          - VN_CCCD
+          - US_SSN
+          - API_KEY
+          title: Type
+        masked_preview:
+          type: string
+          title: Masked Preview
+        start_offset:
+          type: integer
+          title: Start Offset
+        end_offset:
+          type: integer
+          title: End Offset
+        confidence:
+          type: number
+          title: Confidence
+        replacement:
+          type: string
+          title: Replacement
+      additionalProperties: false
+      type: object
+      required:
+      - type
+      - masked_preview
+      - start_offset
+      - end_offset
+      - confidence
+      - replacement
+      title: PiiFindingModel
+    PiiScanRequest:
+      properties:
+        text:
+          type: string
+          maxLength: 100000
+          minLength: 0
+          title: Text
+      additionalProperties: false
+      type: object
+      required:
+      - text
+      title: PiiScanRequest
+    PiiScanResponse:
+      properties:
+        original_length:
+          type: integer
+          title: Original Length
+        redacted_text:
+          type: string
+          title: Redacted Text
+        findings:
+          items:
+            $ref: '#/components/schemas/PiiFindingModel'
+          type: array
+          title: Findings
+        counts_by_type:
+          additionalProperties:
+            type: integer
+          propertyNames:
+            enum:
+            - EMAIL
+            - CREDIT_CARD
+            - VN_PHONE
+            - US_PHONE
+            - VN_CCCD
+            - US_SSN
+            - API_KEY
+          type: object
+          title: Counts By Type
+        injection_report:
+          $ref: '#/components/schemas/InjectionScanModel'
+      additionalProperties: false
+      type: object
+      required:
+      - original_length
+      - redacted_text
+      - findings
+      - counts_by_type
+      - injection_report
+      title: PiiScanResponse
+    QueryRequest:
+      properties:
+        query:
+          type: string
+          maxLength: 2000
+          minLength: 1
+          title: Query
+        alpha:
+          type: number
+          maximum: 1.0
+          minimum: 0.0
+          title: Alpha
+          description: 0.0 BM25 <-> 1.0 Vector
+          default: 0.5
+        top_k:
+          type: integer
+          maximum: 20.0
+          minimum: 1.0
+          title: Top K
+          default: 5
+        rrf_k:
+          type: integer
+          maximum: 200.0
+          minimum: 1.0
+          title: Rrf K
+          default: 60
+        enable_reranker:
+          type: boolean
+          title: Enable Reranker
+          default: true
+        enable_pii_guard:
+          type: boolean
+          title: Enable Pii Guard
+          default: true
+        block_prompt_injection:
+          type: boolean
+          title: Block Prompt Injection
+          default: true
+      additionalProperties: false
+      type: object
+      required:
+      - query
+      title: QueryRequest
+    QueryResponse:
+      properties:
+        query:
+          type: string
+          title: Query
+        answer:
+          type: string
+          title: Answer
+        citations:
+          items:
+            $ref: '#/components/schemas/CitationSpan'
+          type: array
+          title: Citations
+        retrieved_chunks:
+          items:
+            $ref: '#/components/schemas/RetrievedChunkScore'
+          type: array
+          title: Retrieved Chunks
+        faithfulness_score:
+          type: integer
+          maximum: 100.0
+          minimum: 0.0
+          title: Faithfulness Score
+        context_coverage:
+          type: integer
+          maximum: 100.0
+          minimum: 0.0
+          title: Context Coverage
+        abstained:
+          type: boolean
+          title: Abstained
+        injection_blocked:
+          type: boolean
+          title: Injection Blocked
+        injection_report:
+          $ref: '#/components/schemas/InjectionScanModel'
+        pii_redacted_count:
+          type: integer
+          title: Pii Redacted Count
+        pii_detections:
+          items:
+            $ref: '#/components/schemas/PiiFindingModel'
+          type: array
+          title: Pii Detections
+        claims:
+          items:
+            $ref: '#/components/schemas/ClaimAuditModel'
+          type: array
+          title: Claims
+        retrieval_latency_ms:
+          type: number
+          title: Retrieval Latency Ms
+        total_latency_ms:
+          type: number
+          title: Total Latency Ms
+      additionalProperties: false
+      type: object
+      required:
+      - query
+      - answer
+      - citations
+      - retrieved_chunks
+      - faithfulness_score
+      - context_coverage
+      - abstained
+      - injection_blocked
+      - injection_report
+      - pii_redacted_count
+      - pii_detections
+      - claims
+      - retrieval_latency_ms
+      - total_latency_ms
+      title: QueryResponse
+    RetrievedChunkScore:
+      properties:
+        chunk_id:
+          type: string
+          title: Chunk Id
+        doc_id:
+          type: string
+          title: Doc Id
+        doc_code:
+          type: string
+          title: Doc Code
+        heading:
+          type: string
+          title: Heading
+        start_offset:
+          type: integer
+          title: Start Offset
+        end_offset:
+          type: integer
+          title: End Offset
+        bm25_score:
+          type: number
+          title: Bm25 Score
+        bm25_rank:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Bm25 Rank
+        cosine_score:
+          type: number
+          title: Cosine Score
+        vector_rank:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Vector Rank
+        rrf_score:
+          type: number
+          title: Rrf Score
+        rerank_score:
+          type: number
+          title: Rerank Score
+        final_score:
+          type: number
+          title: Final Score
+        matched_terms:
+          items:
+            type: string
+          type: array
+          title: Matched Terms
+        proximity_score:
+          type: number
+          title: Proximity Score
+        phrase_boost:
+          type: number
+          title: Phrase Boost
+        heading_boost:
+          type: number
+          title: Heading Boost
+      additionalProperties: false
+      type: object
+      required:
+      - chunk_id
+      - doc_id
+      - doc_code
+      - heading
+      - start_offset
+      - end_offset
+      - bm25_score
+      - bm25_rank
+      - cosine_score
+      - vector_rank
+      - rrf_score
+      - rerank_score
+      - final_score
+      - matched_terms
+      - proximity_score
+      - phrase_boost
+      - heading_boost
+      title: RetrievedChunkScore
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
+servers:
+- url: http://localhost:8000
+  description: Local FastAPI / Uvicorn dev server
+- url: http://localhost:4173
+  description: Docker Compose Nginx reverse-proxy gateway

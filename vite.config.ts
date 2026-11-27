@@ -5,6 +5,33 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   base: './',
   plugins: [react(), tailwindcss()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/react') || id.includes('node_modules/react-dom')) {
+            return 'react-vendor';
+          }
+          if (id.includes('/src/data/corpusDocuments')) {
+            return 'corpus-data';
+          }
+          if (
+            id.includes('/src/engines/chunkingEngine') ||
+            id.includes('/src/engines/hybridRetrievalEngine') ||
+            id.includes('/src/engines/citationSynthesisEngine') ||
+            id.includes('/src/engines/piiGuardEngine') ||
+            id.includes('/src/engines/tokenizer')
+          ) {
+            return 'rag-core-engines';
+          }
+          if (id.includes('/src/engines/pdfParserEngine')) {
+            return 'pdf-parser-engine';
+          }
+          return undefined;
+        },
+      },
+    },
+  },
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],

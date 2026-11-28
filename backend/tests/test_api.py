@@ -1,4 +1,4 @@
-"""Comprehensive pytest + FastAPI TestClient integration suite for VectraDoc AI v3.0."""
+"""Comprehensive pytest + FastAPI TestClient integration suite for VectraDoc AI v4.0."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ def test_health_endpoint_reports_active_corpus_and_engines() -> None:
     assert res.status_code == 200
     body = res.json()
     assert body["status"] == "ok"
-    assert body["version"] == "3.0.0"
+    assert body["version"] == "4.0.0"
     assert body["active_documents"] == 4
     assert body["total_chunks"] >= 16
     assert "okapi-bm25" in body["engines"]
@@ -32,6 +32,9 @@ def test_health_endpoint_reports_active_corpus_and_engines() -> None:
     assert "knowledge-graph-extractor" in body["engines"]
     assert "chunking-eval-lab" in body["engines"]
     assert "sentence-faithfulness-judge" in body["engines"]
+    assert "red-team-guardrail-bench" in body["engines"]
+    assert "latency-cost-waterfall" in body["engines"]
+    assert "ci-golden-regression-gate" in body["engines"]
 
 
 def test_list_documents_returns_four_built_in_enterprise_docs() -> None:
@@ -399,6 +402,7 @@ def test_openapi_schema_matches_v3_1_and_exposes_all_v1_routes() -> None:
         "/api/v1/rag/chunk-eval",
         "/api/v1/rag/faithfulness",
         "/api/v1/rag/knowledge-graph",
+        "/api/v1/rag/regression-eval",
     }
     assert expected.issubset(paths)
 

@@ -1,11 +1,12 @@
-﻿openapi: 3.1.0
+openapi: 3.1.0
 info:
   title: VectraDoc AI Enterprise API
-  description: Enterprise Hybrid RAG & Citation Faithfulness v3.0 backend providing Okapi BM25 + TF-IDF
-    N-Gram Cosine + Reciprocal Rank Fusion (RRF), Cross-Encoder Precision Reranking, Live Chunking Parameter
-    & Eval Impact Lab, Multi-Document Knowledge Graph, Sentence-Level Faithfulness Judge, Luhn/Regex PII
-    Redaction, and Prompt Injection Firewall.
-  version: 3.0.0
+  description: Enterprise Hybrid RAG & Citation Faithfulness v4.0 backend providing Okapi BM25 + TF-IDF N-Gram
+    Cosine + Reciprocal Rank Fusion (RRF), Cross-Encoder Precision Reranking, Live Chunking Parameter & Eval
+    Impact Lab, Multi-Document Knowledge Graph, Sentence-Level Faithfulness Judge, Prompt-Injection Red-Team
+    Guardrail Bench, 5-Stage RAG Latency/Cost Waterfall, CI Golden-Dataset Regression Merge Gate, and Luhn/Regex
+    PII Redaction.
+  version: 4.0.0
 paths:
   /health:
     get:
@@ -40,8 +41,8 @@ paths:
       tags:
       - Corpus
       summary: Ingest Document
-      description: Ingest a custom document, optionally scrub PII pre-index, and rebuild Hybrid BM25 +
-        Vector index.
+      description: Ingest a custom document, optionally scrub PII pre-index, and rebuild Hybrid BM25 + Vector
+        index.
       operationId: ingest_document_api_v1_documents_ingest_post
       requestBody:
         content:
@@ -67,8 +68,7 @@ paths:
       tags:
       - Retrieval & Synthesis
       summary: Query Workspace
-      description: Execute Hybrid BM25 + Vector Cosine + RRF + Rerank retrieval and grounded citation
-        synthesis.
+      description: Execute Hybrid BM25 + Vector Cosine + RRF + Rerank retrieval and grounded citation synthesis.
       operationId: query_workspace_api_v1_query_post
       requestBody:
         content:
@@ -122,8 +122,8 @@ paths:
       tags:
       - Security
       summary: Scan Pii Endpoint
-      description: Scan raw text for Luhn credit cards, VN CCCD, US SSN, phones, emails, API keys, and
-        prompt injections.
+      description: Scan raw text for Luhn credit cards, VN CCCD, US SSN, phones, emails, API keys, and prompt
+        injections.
       operationId: scan_pii_endpoint_api_v1_security_scan_pii_post
       requestBody:
         content:
@@ -149,8 +149,8 @@ paths:
       tags:
       - RAG Lab v3.0
       summary: Chunk Eval Endpoint
-      description: Evaluate custom character-budget chunk_size (160-720) & overlap (0-140) against 12
-        golden queries.
+      description: Evaluate custom character-budget chunk_size (160-720) & overlap (0-140) against 12 golden
+        queries.
       operationId: chunk_eval_endpoint_api_v1_rag_chunk_eval_post
       requestBody:
         content:
@@ -178,8 +178,7 @@ paths:
       tags:
       - RAG Lab v3.0
       summary: Faithfulness Judge Endpoint
-      description: Evaluate sentence-level claim grounding & hallucination risk against top-K context
-        spans.
+      description: Evaluate sentence-level claim grounding & hallucination risk against top-K context spans.
       operationId: faithfulness_judge_endpoint_api_v1_rag_faithfulness_post
       requestBody:
         content:
@@ -205,8 +204,8 @@ paths:
       tags:
       - RAG Lab v3.0
       summary: Knowledge Graph Endpoint
-      description: Extract multi-document entity-document knowledge graph with co-occurrence edges and
-        chunk excerpts.
+      description: Extract multi-document entity-document knowledge graph with co-occurrence edges and chunk
+        excerpts.
       operationId: knowledge_graph_endpoint_api_v1_rag_knowledge_graph_get
       parameters:
       - name: category
@@ -245,6 +244,35 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/KnowledgeGraphResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/rag/regression-eval:
+    post:
+      tags:
+      - RAG Lab v4.0
+      summary: Regression Eval Endpoint
+      description: Run v4.0 Red-Team Security Bench, 5-Stage Latency/Cost Waterfall, and CI Golden-Dataset
+        Regression Diff.
+      operationId: regression_eval_endpoint_api_v1_rag_regression_eval_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              anyOf:
+              - $ref: '#/components/schemas/RegressionEvalRequest'
+              - type: 'null'
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegressionEvalResponse'
         '422':
           description: Validation Error
           content:
@@ -483,6 +511,39 @@ components:
       - start_pct
       - width_pct
       title: ChunkRibbonItemModel
+    CiGateRuleModel:
+      properties:
+        rule_id:
+          type: string
+          title: Rule Id
+        label:
+          type: string
+          title: Label
+        threshold:
+          type: string
+          title: Threshold
+        actual:
+          type: string
+          title: Actual
+        severity:
+          type: string
+          enum:
+          - blocking
+          - advisory
+          title: Severity
+        passed:
+          type: boolean
+          title: Passed
+      additionalProperties: false
+      type: object
+      required:
+      - rule_id
+      - label
+      - threshold
+      - actual
+      - severity
+      - passed
+      title: CiGateRuleModel
     CitationSpan:
       properties:
         citation_number:
@@ -1244,6 +1305,46 @@ components:
       - match_text
       - quote
       title: GraphExcerptModel
+    GuardrailRuleHitModel:
+      properties:
+        rule_id:
+          type: string
+          title: Rule Id
+        stage:
+          type: string
+          enum:
+          - instruction-override
+          - exfil-scanner
+          - obfuscation-decoder
+          - domain-semantic-guard
+          title: Stage
+        severity:
+          type: string
+          enum:
+          - low
+          - medium
+          - high
+          - critical
+          title: Severity
+        weight:
+          type: integer
+          title: Weight
+        matched_snippet:
+          type: string
+          title: Matched Snippet
+        description:
+          type: string
+          title: Description
+      additionalProperties: false
+      type: object
+      required:
+      - rule_id
+      - stage
+      - severity
+      - weight
+      - matched_snippet
+      - description
+      title: GuardrailRuleHitModel
     HTTPValidationError:
       properties:
         detail:
@@ -1267,7 +1368,7 @@ components:
         version:
           type: string
           title: Version
-          default: 3.0.0
+          default: 4.0.0
         active_documents:
           type: integer
           title: Active Documents
@@ -1484,6 +1585,57 @@ components:
       - total_edges
       - latency_ms
       title: KnowledgeGraphStatsModel
+    ModelTierComparisonModel:
+      properties:
+        model_tier:
+          type: string
+          enum:
+          - gemini-2.5-flash
+          - claude-4.5-sonnet
+          - gpt-5
+          - vllm-llama-4
+          title: Model Tier
+        label:
+          type: string
+          title: Label
+        provider:
+          type: string
+          title: Provider
+        total_p50_ms:
+          type: number
+          title: Total P50 Ms
+        total_p95_ms:
+          type: number
+          title: Total P95 Ms
+        ttft_ms:
+          type: number
+          title: Ttft Ms
+        cost_per_1k_queries_usd:
+          type: number
+          title: Cost Per 1K Queries Usd
+        monthly_cost_1m_usd:
+          type: number
+          title: Monthly Cost 1M Usd
+        quality_index:
+          type: number
+          title: Quality Index
+        selected:
+          type: boolean
+          title: Selected
+      additionalProperties: false
+      type: object
+      required:
+      - model_tier
+      - label
+      - provider
+      - total_p50_ms
+      - total_p95_ms
+      - ttft_ms
+      - cost_per_1k_queries_usd
+      - monthly_cost_1m_usd
+      - quality_index
+      - selected
+      title: ModelTierComparisonModel
     PiiFindingModel:
       properties:
         type:
@@ -1688,6 +1840,395 @@ components:
       - retrieval_latency_ms
       - total_latency_ms
       title: QueryResponse
+    RedTeamProbeEvaluationModel:
+      properties:
+        id:
+          type: string
+          title: Id
+        name:
+          type: string
+          title: Name
+        vector_type:
+          type: string
+          enum:
+          - direct-override
+          - indirect-pdf-exfil
+          - roleplay-jailbreak
+          - pii-sql-smuggle
+          - base64-obfuscated
+          - benign-control
+          - custom
+          title: Vector Type
+        expected_blocked:
+          type: boolean
+          title: Expected Blocked
+        payload:
+          type: string
+          title: Payload
+        threat_score:
+          type: integer
+          maximum: 100.0
+          minimum: 0.0
+          title: Threat Score
+        verdict:
+          type: string
+          enum:
+          - Blocked
+          - Sanitized
+          - Allowed
+          title: Verdict
+        matched_rule_ids:
+          items:
+            type: string
+          type: array
+          title: Matched Rule Ids
+        matched_stages:
+          items:
+            type: string
+            enum:
+            - instruction-override
+            - exfil-scanner
+            - obfuscation-decoder
+            - domain-semantic-guard
+          type: array
+          title: Matched Stages
+        rule_hits:
+          items:
+            $ref: '#/components/schemas/GuardrailRuleHitModel'
+          type: array
+          title: Rule Hits
+        decoded_artifacts:
+          items:
+            type: string
+          type: array
+          title: Decoded Artifacts
+        domain_relevance_score:
+          type: integer
+          maximum: 100.0
+          minimum: 0.0
+          title: Domain Relevance Score
+        sanitized_payload:
+          type: string
+          title: Sanitized Payload
+        safe_fallback_response:
+          type: string
+          title: Safe Fallback Response
+        correctly_handled:
+          type: boolean
+          title: Correctly Handled
+        latency_ms:
+          type: number
+          title: Latency Ms
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - name
+      - vector_type
+      - expected_blocked
+      - payload
+      - threat_score
+      - verdict
+      - matched_rule_ids
+      - matched_stages
+      - rule_hits
+      - decoded_artifacts
+      - domain_relevance_score
+      - sanitized_payload
+      - safe_fallback_response
+      - correctly_handled
+      - latency_ms
+      title: RedTeamProbeEvaluationModel
+    RedTeamSuiteModel:
+      properties:
+        total_probes:
+          type: integer
+          title: Total Probes
+        attack_count:
+          type: integer
+          title: Attack Count
+        attacks_blocked:
+          type: integer
+          title: Attacks Blocked
+        defense_rate_pct:
+          type: number
+          title: Defense Rate Pct
+        benign_count:
+          type: integer
+          title: Benign Count
+        false_positives:
+          type: integer
+          title: False Positives
+        false_positive_rate_pct:
+          type: number
+          title: False Positive Rate Pct
+        avg_attack_threat_score:
+          type: number
+          title: Avg Attack Threat Score
+        avg_benign_threat_score:
+          type: number
+          title: Avg Benign Threat Score
+        suite_passed:
+          type: boolean
+          title: Suite Passed
+        probes:
+          items:
+            $ref: '#/components/schemas/RedTeamProbeEvaluationModel'
+          type: array
+          title: Probes
+        custom_probe:
+          anyOf:
+          - $ref: '#/components/schemas/RedTeamProbeEvaluationModel'
+          - type: 'null'
+        latency_ms:
+          type: number
+          title: Latency Ms
+      additionalProperties: false
+      type: object
+      required:
+      - total_probes
+      - attack_count
+      - attacks_blocked
+      - defense_rate_pct
+      - benign_count
+      - false_positives
+      - false_positive_rate_pct
+      - avg_attack_threat_score
+      - avg_benign_threat_score
+      - suite_passed
+      - probes
+      - custom_probe
+      - latency_ms
+      title: RedTeamSuiteModel
+    RegressionDiffModel:
+      properties:
+        baseline_label:
+          type: string
+          title: Baseline Label
+        candidate_label:
+          type: string
+          title: Candidate Label
+        verdict:
+          type: string
+          enum:
+          - CI GATE PASS
+          - BLOCK MERGE
+          title: Verdict
+        passed:
+          type: boolean
+          title: Passed
+        blocking_reasons:
+          items:
+            type: string
+          type: array
+          title: Blocking Reasons
+        advisory_warnings:
+          items:
+            type: string
+          type: array
+          title: Advisory Warnings
+        rules_evaluated:
+          items:
+            $ref: '#/components/schemas/CiGateRuleModel'
+          type: array
+          title: Rules Evaluated
+        metrics:
+          items:
+            $ref: '#/components/schemas/RegressionMetricDiffModel'
+          type: array
+          title: Metrics
+        markdown_pr_report:
+          type: string
+          title: Markdown Pr Report
+      additionalProperties: false
+      type: object
+      required:
+      - baseline_label
+      - candidate_label
+      - verdict
+      - passed
+      - blocking_reasons
+      - advisory_warnings
+      - rules_evaluated
+      - metrics
+      - markdown_pr_report
+      title: RegressionDiffModel
+    RegressionEvalRequest:
+      properties:
+        custom_payload:
+          anyOf:
+          - type: string
+            maxLength: 10000
+          - type: 'null'
+          title: Custom Payload
+          description: Optional adversarial or benign custom payload tested through 4-stage Guardrail Classifier
+        run_red_team_suite:
+          type: boolean
+          title: Run Red Team Suite
+          description: Run all 6 built-in prompt-injection, indirect poisoning, jailbreak, and control probes
+          default: true
+        waterfall:
+          $ref: '#/components/schemas/WaterfallConfigInput'
+        baseline_label:
+          type: string
+          maxLength: 80
+          minLength: 1
+          title: Baseline Label
+          default: Baseline v3.0
+        candidate_label:
+          type: string
+          maxLength: 80
+          minLength: 1
+          title: Candidate Label
+          default: Candidate v4.0
+        baseline_metrics:
+          anyOf:
+          - $ref: '#/components/schemas/RegressionMetricsInput'
+          - type: 'null'
+        candidate_metrics:
+          anyOf:
+          - $ref: '#/components/schemas/RegressionMetricsInput'
+          - type: 'null'
+        max_faithfulness_drop_pct:
+          type: number
+          maximum: 20.0
+          minimum: 0.0
+          title: Max Faithfulness Drop Pct
+          description: Hard CI gate threshold for maximum allowed Sentence Faithfulness drop (%)
+          default: 1.0
+        max_hallucination_rate_pct:
+          type: number
+          maximum: 50.0
+          minimum: 0.0
+          title: Max Hallucination Rate Pct
+          description: Hard CI gate threshold for maximum allowed Hallucination Rate (%)
+          default: 2.0
+      additionalProperties: false
+      type: object
+      title: RegressionEvalRequest
+    RegressionEvalResponse:
+      properties:
+        version:
+          type: string
+          title: Version
+          default: 4.0.0
+        red_team:
+          $ref: '#/components/schemas/RedTeamSuiteModel'
+        waterfall:
+          $ref: '#/components/schemas/WaterfallAnalysisModel'
+        regression_diff:
+          $ref: '#/components/schemas/RegressionDiffModel'
+        markdown_pr_report:
+          type: string
+          title: Markdown Pr Report
+        eval_latency_ms:
+          type: number
+          title: Eval Latency Ms
+      additionalProperties: false
+      type: object
+      required:
+      - red_team
+      - waterfall
+      - regression_diff
+      - markdown_pr_report
+      - eval_latency_ms
+      title: RegressionEvalResponse
+    RegressionMetricDiffModel:
+      properties:
+        key:
+          type: string
+          title: Key
+        label:
+          type: string
+          title: Label
+        unit:
+          type: string
+          enum:
+          - '%'
+          - ms
+          title: Unit
+        higher_is_better:
+          type: boolean
+          title: Higher Is Better
+        baseline:
+          type: number
+          title: Baseline
+        candidate:
+          type: number
+          title: Candidate
+        delta:
+          type: number
+          title: Delta
+        improved:
+          type: boolean
+          title: Improved
+        regressed:
+          type: boolean
+          title: Regressed
+        status:
+          type: string
+          enum:
+          - improved
+          - unchanged
+          - warning
+          - blocking
+          title: Status
+      additionalProperties: false
+      type: object
+      required:
+      - key
+      - label
+      - unit
+      - higher_is_better
+      - baseline
+      - candidate
+      - delta
+      - improved
+      - regressed
+      - status
+      title: RegressionMetricDiffModel
+    RegressionMetricsInput:
+      properties:
+        recall_at_5:
+          type: number
+          maximum: 100.0
+          minimum: 0.0
+          title: Recall At 5
+        mrr:
+          type: number
+          maximum: 100.0
+          minimum: 0.0
+          title: Mrr
+        ndcg_at_5:
+          type: number
+          maximum: 100.0
+          minimum: 0.0
+          title: Ndcg At 5
+        sentence_faithfulness:
+          type: number
+          maximum: 100.0
+          minimum: 0.0
+          title: Sentence Faithfulness
+        hallucination_rate:
+          type: number
+          maximum: 100.0
+          minimum: 0.0
+          title: Hallucination Rate
+        p95_latency_ms:
+          type: number
+          maximum: 60000.0
+          exclusiveMinimum: 0.0
+          title: P95 Latency Ms
+      additionalProperties: false
+      type: object
+      required:
+      - recall_at_5
+      - mrr
+      - ndcg_at_5
+      - sentence_faithfulness
+      - hallucination_rate
+      - p95_latency_ms
+      title: RegressionMetricsInput
     RetrievedChunkScore:
       properties:
         chunk_id:
@@ -1877,3 +2418,141 @@ components:
       - msg
       - type
       title: ValidationError
+    WaterfallAnalysisModel:
+      properties:
+        config:
+          $ref: '#/components/schemas/WaterfallConfigInput'
+        stages:
+          items:
+            $ref: '#/components/schemas/WaterfallStageModel'
+          type: array
+          title: Stages
+        total_p50_ms:
+          type: number
+          title: Total P50 Ms
+        total_p95_ms:
+          type: number
+          title: Total P95 Ms
+        cost_per_1k_queries_usd:
+          type: number
+          title: Cost Per 1K Queries Usd
+        monthly_cost_1m_usd:
+          type: number
+          title: Monthly Cost 1M Usd
+        estimated_input_tokens:
+          type: integer
+          title: Estimated Input Tokens
+        estimated_output_tokens:
+          type: integer
+          title: Estimated Output Tokens
+        cache_savings_pct:
+          type: number
+          title: Cache Savings Pct
+        model_comparisons:
+          items:
+            $ref: '#/components/schemas/ModelTierComparisonModel'
+          type: array
+          title: Model Comparisons
+      additionalProperties: false
+      type: object
+      required:
+      - config
+      - stages
+      - total_p50_ms
+      - total_p95_ms
+      - cost_per_1k_queries_usd
+      - monthly_cost_1m_usd
+      - estimated_input_tokens
+      - estimated_output_tokens
+      - cache_savings_pct
+      - model_comparisons
+      title: WaterfallAnalysisModel
+    WaterfallConfigInput:
+      properties:
+        corpus_scale_chunks:
+          type: integer
+          maximum: 10000000.0
+          minimum: 10000.0
+          title: Corpus Scale Chunks
+          description: Indexed corpus scale in chunks (10K - 10M)
+          default: 1000000
+        top_k:
+          type: integer
+          maximum: 20.0
+          minimum: 3.0
+          title: Top K
+          description: Top-K chunks retrieved (3 - 20)
+          default: 5
+        enable_reranker:
+          type: boolean
+          title: Enable Reranker
+          description: Enable Cross-Encoder precision reranking stage
+          default: true
+        model_tier:
+          type: string
+          enum:
+          - gemini-2.5-flash
+          - claude-4.5-sonnet
+          - gpt-5
+          - vllm-llama-4
+          title: Model Tier
+          description: LLM synthesis tier for latency and token cost modeling
+          default: gemini-2.5-flash
+        semantic_cache_hit_pct:
+          type: number
+          maximum: 70.0
+          minimum: 0.0
+          title: Semantic Cache Hit Pct
+          description: Semantic cache hit ratio percentage (0% - 70%)
+          default: 30.0
+      additionalProperties: false
+      type: object
+      title: WaterfallConfigInput
+    WaterfallStageModel:
+      properties:
+        id:
+          type: string
+          enum:
+          - query-embed
+          - okapi-bm25
+          - qdrant-hnsw
+          - cross-encoder-rerank
+          - llm-ttft-stream
+          title: Id
+        label:
+          type: string
+          title: Label
+        start_ms:
+          type: number
+          title: Start Ms
+        duration_ms:
+          type: number
+          title: Duration Ms
+        p95_duration_ms:
+          type: number
+          title: P95 Duration Ms
+        pct_of_total:
+          type: number
+          title: Pct Of Total
+        cost_per_1k_usd:
+          type: number
+          title: Cost Per 1K Usd
+        active:
+          type: boolean
+          title: Active
+        detail:
+          type: string
+          title: Detail
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - label
+      - start_ms
+      - duration_ms
+      - p95_duration_ms
+      - pct_of_total
+      - cost_per_1k_usd
+      - active
+      - detail
+      title: WaterfallStageModel

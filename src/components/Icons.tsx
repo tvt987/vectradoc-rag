@@ -223,3 +223,41 @@ export const SparkAuditIcon: React.FC<IconProps> = ({ className = 'w-3.5 h-3.5' 
     <path d="M10 2.75L12.1 7.6L17.25 8.15L13.3 11.6L14.45 16.75L10 14.05L5.55 16.75L6.7 11.6L2.75 8.15L7.9 7.6L10 2.75Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
   </svg>
 );
+
+export const RedTeamShieldIcon: React.FC<IconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+    <path
+      d="M10 2.5L16 5V9.75C16 13.65 13.45 16.95 10 18C6.55 16.95 4 13.65 4 9.75V5L10 2.5Z"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinejoin="round"
+    />
+    <circle cx="10" cy="10" r="2.6" stroke="#9B2C2C" strokeWidth="1.4" />
+    <path d="M10 6V7.4M10 12.6V14M6 10H7.4M12.6 10H14" stroke="#9B2C2C" strokeWidth="1.3" strokeLinecap="round" />
+  </svg>
+);
+
+export const WaterfallChartIcon: React.FC<IconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+    <path d="M3 3.5V16.5H17" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    <rect x="4.5" y="5" width="3.5" height="2.2" rx="0.6" fill="currentColor" />
+    <rect x="7.5" y="8.4" width="4.2" height="2.2" rx="0.6" fill="#1B4332" />
+    <rect x="11" y="11.8" width="5.2" height="2.2" rx="0.6" fill="#9B2C2C" />
+  </svg>
+);
+
+export const GitMergeGateIcon: React.FC<IconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+    <circle cx="6" cy="5" r="2" stroke="currentColor" strokeWidth="1.5" />
+    <circle cx="6" cy="15" r="2" stroke="currentColor" strokeWidth="1.5" />
+    <circle cx="14.5" cy="10" r="2" stroke="currentColor" strokeWidth="1.5" />
+    <path d="M6 7V13M7.8 6.2C9.4 7.8 10.8 10 12.5 10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+  </svg>
+);
+
+export const CopyClipboardIcon: React.FC<IconProps> = ({ className = 'w-3.5 h-3.5' }) => (
+  <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+    <rect x="7" y="6.5" width="9" height="10.5" rx="1.4" stroke="currentColor" strokeWidth="1.4" />
+    <path d="M13 6.5V4.4C13 3.63 12.37 3 11.6 3H5.4C4.63 3 4 3.63 4 4.4V12.6C4 13.37 4.63 14 5.4 14H7" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+  </svg>
+);

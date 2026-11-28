@@ -1,3 +1,3 @@
-"""VectraDoc AI Enterprise v3.0 — FastAPI Backend Package."""
+"""VectraDoc AI Enterprise v4.0 — FastAPI Backend Package."""
 
-__version__ = "3.0.0"
+__version__ = "4.0.0"

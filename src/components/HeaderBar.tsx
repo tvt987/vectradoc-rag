@@ -69,7 +69,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                 color: 'var(--accent-burgundy)',
               }}
             >
-              Enterprise v3.0
+              Enterprise v4.0
             </span>
           </div>
           <p

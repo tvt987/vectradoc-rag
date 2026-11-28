@@ -1,4 +1,4 @@
-"""VectraDoc AI Enterprise v3.0 — Production FastAPI Service."""
+"""VectraDoc AI Enterprise v4.0 — Production FastAPI Service."""
 
 from __future__ import annotations
 
@@ -48,6 +48,8 @@ from .schemas import (
     PiiScanResponse,
     QueryRequest,
     QueryResponse,
+    RegressionEvalRequest,
+    RegressionEvalResponse,
     RetrievedChunkScore,
 )
 from .v3_engines import (
@@ -57,6 +59,7 @@ from .v3_engines import (
     retrieved_chunks_to_context_inputs,
     run_chunk_eval,
 )
+from .v4_engines import run_regression_eval_suite
 
 
 class WorkspaceStore:
@@ -172,10 +175,11 @@ app = FastAPI(
     title="VectraDoc AI Enterprise API",
     version=__version__,
     description=(
-        "Enterprise Hybrid RAG & Citation Faithfulness v3.0 backend providing Okapi BM25 + "
+        "Enterprise Hybrid RAG & Citation Faithfulness v4.0 backend providing Okapi BM25 + "
         "TF-IDF N-Gram Cosine + Reciprocal Rank Fusion (RRF), Cross-Encoder Precision "
         "Reranking, Live Chunking Parameter & Eval Impact Lab, Multi-Document Knowledge Graph, "
-        "Sentence-Level Faithfulness Judge, Luhn/Regex PII Redaction, and Prompt Injection Firewall."
+        "Sentence-Level Faithfulness Judge, Prompt-Injection Red-Team Guardrail Bench, "
+        "5-Stage RAG Latency/Cost Waterfall, CI Golden-Dataset Regression Merge Gate, and Luhn/Regex PII Redaction."
     ),
 )
 
@@ -244,6 +248,9 @@ def health_check() -> HealthResponse:
             "knowledge-graph-extractor",
             "chunking-eval-lab",
             "sentence-faithfulness-judge",
+            "red-team-guardrail-bench",
+            "latency-cost-waterfall",
+            "ci-golden-regression-gate",
         ],
     )
 
@@ -487,3 +494,35 @@ def knowledge_graph_endpoint(
         entity_id=entity_id,
     )
     return KnowledgeGraphResponse(**payload)
+
+
+@app.post(
+    "/api/v1/rag/regression-eval",
+    response_model=RegressionEvalResponse,
+    tags=["RAG Lab v4.0"],
+)
+def regression_eval_endpoint(
+    payload: RegressionEvalRequest | None = None,
+) -> RegressionEvalResponse:
+    """Run v4.0 Red-Team Security Bench, 5-Stage Latency/Cost Waterfall, and CI Golden-Dataset Regression Diff."""
+    req = payload or RegressionEvalRequest()
+    report = run_regression_eval_suite(
+        custom_payload=req.custom_payload,
+        run_red_team=req.run_red_team_suite,
+        corpus_scale_chunks=req.waterfall.corpus_scale_chunks,
+        top_k=req.waterfall.top_k,
+        enable_reranker=req.waterfall.enable_reranker,
+        model_tier=req.waterfall.model_tier,
+        semantic_cache_hit_pct=req.waterfall.semantic_cache_hit_pct,
+        baseline_metrics=(
+            req.baseline_metrics.model_dump() if req.baseline_metrics is not None else None
+        ),
+        candidate_metrics=(
+            req.candidate_metrics.model_dump() if req.candidate_metrics is not None else None
+        ),
+        baseline_label=req.baseline_label,
+        candidate_label=req.candidate_label,
+        max_faithfulness_drop_pct=req.max_faithfulness_drop_pct,
+        max_hallucination_rate_pct=req.max_hallucination_rate_pct,
+    )
+    return RegressionEvalResponse(**report)

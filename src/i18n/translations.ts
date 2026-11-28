@@ -212,6 +212,20 @@ export interface Translations {
   judgeEntity: string;
   judgeJumpReader: string;
   judgeSummaryLabel: string;
+
+  // v4.0: Red-Team Security Bench, Latency/Cost Waterfall & CI Regression Diff
+  modeRedTeam: string;
+  rtLabTitle: string;
+  rtLabSubtitle: string;
+  rtRunAllProbes: string;
+  rtCustomPayloadTitle: string;
+  rtCustomEvaluate: string;
+  wfTitle: string;
+  wfSubtitle: string;
+  ciDiffTitle: string;
+  ciDiffSubtitle: string;
+  ciCopyMarkdown: string;
+  ciCopiedMarkdown: string;
 }
 
 export const TRANSLATIONS: Record<Locale, Translations> = {
@@ -429,6 +443,22 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     judgeEntity: 'Entity',
     judgeJumpReader: 'Jump to Evidence Span',
     judgeSummaryLabel: 'Sentence Judge',
+
+    modeRedTeam: 'Red-Team & CI Diff',
+    rtLabTitle: 'Prompt-Injection Red-Team Stress Bench',
+    rtLabSubtitle:
+      '4-stage deterministic Guardrail Policy Classifier (Instruction Override, Exfiltration Scanner, Base64/Unicode Homoglyph Decoder, Domain Semantic Guard) benchmarked against 5 adversarial vectors and 1 benign enterprise control.',
+    rtRunAllProbes: 'Run All 6 Red-Team Probes',
+    rtCustomPayloadTitle: 'Custom Adversarial Payload Evaluator',
+    rtCustomEvaluate: 'Evaluate Payload',
+    wfTitle: 'End-to-End RAG Latency & Token Cost Waterfall',
+    wfSubtitle:
+      'Interactive 5-stage pipeline profiler (Query Embed -> Okapi BM25 -> Qdrant HNSW -> Cross-Encoder Rerank -> LLM TTFT & Stream) with 4-tier enterprise LLM TCO comparator.',
+    ciDiffTitle: 'CI Golden-Dataset Regression Diff (Baseline v3.0 vs Candidate v4.0)',
+    ciDiffSubtitle:
+      'Deterministic merge gate blocking deployment if Sentence Faithfulness drops > 1.0% or Hallucination Rate exceeds 2.0%.',
+    ciCopyMarkdown: 'Copy Markdown PR Report',
+    ciCopiedMarkdown: 'Copied PR Report',
   },
 
   vi: {
@@ -645,5 +675,21 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     judgeEntity: 'Thực thể',
     judgeJumpReader: 'Mở đoạn bằng chứng',
     judgeSummaryLabel: 'Kiểm định câu',
+
+    modeRedTeam: 'Red-Team & CI Diff',
+    rtLabTitle: 'Hộp thử Tấn công Prompt-Injection & Jailbreak Red-Team',
+    rtLabSubtitle:
+      'Bộ phân loại Chính sách Bảo vệ 4 tầng (Ghi đè lệnh, Quét rò rỉ dữ liệu, Giải mã Base64/Homoglyph Unicode, Bảo vệ miền) kiểm thử 5 vector tấn công và 1 truy vấn sạch đối chứng.',
+    rtRunAllProbes: 'Chạy Cả 6 Probe Red-Team',
+    rtCustomPayloadTitle: 'Kiểm thử Payload Tấn công Tùy chỉnh',
+    rtCustomEvaluate: 'Phân tích Payload',
+    wfTitle: 'Biểu đồ Thác nước Độ trễ & Chi phí Token RAG (5 Tầng)',
+    wfSubtitle:
+      'Mô phỏng độ trễ từng tầng (Query Embed -> Okapi BM25 -> Qdrant HNSW -> Cross-Encoder Rerank -> LLM TTFT & Stream) và so sánh chi phí 4 mô hình LLM doanh nghiệp.',
+    ciDiffTitle: 'So sánh Hồi quy Tập chuẩn CI (Baseline v3.0 vs Candidate v4.0)',
+    ciDiffSubtitle:
+      'Cổng kiểm soát Merge tự động chặn phát hành nếu Độ trung thực giảm > 1.0% hoặc Tỷ lệ ảo giác vượt 2.0%.',
+    ciCopyMarkdown: 'Sao chép Báo cáo PR (Markdown)',
+    ciCopiedMarkdown: 'Đã sao chép Markdown',
   },
 };

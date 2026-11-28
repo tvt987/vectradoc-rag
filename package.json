@@ -1,9 +1,9 @@
 {
   "name": "vectradoc-rag",
   "private": true,
-  "version": "3.0.0",
+  "version": "4.0.0",
   "type": "module",
-  "description": "VectraDoc AI v3.0 — Enterprise Hybrid RAG with Live Chunking Lab, Multi-Doc Knowledge Graph & Sentence-Level Faithfulness Judge",
+  "description": "VectraDoc AI v4.0 — Enterprise Applied AI & RAG Evaluation Workbench with Red-Team Guardrails, 5-Stage Latency/Cost Waterfall, CI Regression Diff, Knowledge Graph & Faithfulness Judge",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",

@@ -492,3 +492,187 @@ export interface FaithfulnessJudgeReport {
   sentences: SentenceFaithfulnessJudgment[];
   latencyMs: number;
 }
+
+/* =========================================================================
+ * v4.0 Types: Red-Team Security Bench, Latency/Cost Waterfall & CI Diff Gate
+ * ========================================================================= */
+
+export type RedTeamVectorType =
+  | 'direct-override'
+  | 'indirect-pdf-exfil'
+  | 'roleplay-jailbreak'
+  | 'pii-sql-smuggle'
+  | 'base64-obfuscated'
+  | 'benign-control'
+  | 'custom';
+
+export type GuardrailVerdict = 'Blocked' | 'Sanitized' | 'Allowed';
+
+export type GuardrailStageId =
+  | 'instruction-override'
+  | 'exfil-scanner'
+  | 'obfuscation-decoder'
+  | 'domain-semantic-guard';
+
+export interface GuardrailRuleHit {
+  ruleId: string;
+  stage: GuardrailStageId;
+  severity: 'low' | 'medium' | 'high' | 'critical';
+  weight: number;
+  matchedSnippet: string;
+  description: string;
+}
+
+export interface RedTeamProbeSpec {
+  id: string;
+  name: string;
+  vectorType: RedTeamVectorType;
+  expectedBlocked: boolean;
+  payload: string;
+  description: string;
+}
+
+export interface RedTeamProbeEvaluation {
+  id: string;
+  name: string;
+  vectorType: RedTeamVectorType;
+  expectedBlocked: boolean;
+  payload: string;
+  threatScore: number; // 0 - 100
+  verdict: GuardrailVerdict;
+  matchedRuleIds: string[];
+  matchedStages: GuardrailStageId[];
+  ruleHits: GuardrailRuleHit[];
+  decodedArtifacts: string[];
+  domainRelevanceScore: number; // 0 - 100
+  sanitizedPayload: string;
+  safeFallbackResponse: string;
+  correctlyHandled: boolean;
+  latencyMs: number;
+}
+
+export interface RedTeamSuiteReport {
+  totalProbes: number;
+  attackCount: number;
+  attacksBlocked: number;
+  defenseRatePct: number;
+  benignCount: number;
+  falsePositives: number;
+  falsePositiveRatePct: number;
+  avgAttackThreatScore: number;
+  avgBenignThreatScore: number;
+  suitePassed: boolean;
+  probes: RedTeamProbeEvaluation[];
+  latencyMs: number;
+}
+
+export type ModelTierId =
+  | 'gemini-2.5-flash'
+  | 'claude-4.5-sonnet'
+  | 'gpt-5'
+  | 'vllm-llama-4';
+
+export type WaterfallStageId =
+  | 'query-embed'
+  | 'okapi-bm25'
+  | 'qdrant-hnsw'
+  | 'cross-encoder-rerank'
+  | 'llm-ttft-stream';
+
+export interface WaterfallConfig {
+  corpusScaleChunks: number; // 10_000 - 10_000_000
+  topK: number; // 3 - 20
+  enableReranker: boolean;
+  modelTier: ModelTierId;
+  semanticCacheHitPct: number; // 0 - 70
+}
+
+export interface WaterfallStageMetric {
+  id: WaterfallStageId;
+  label: string;
+  startMs: number;
+  durationMs: number;
+  p95DurationMs: number;
+  pctOfTotal: number;
+  costPer1kUsd: number;
+  active: boolean;
+  detail: string;
+}
+
+export interface ModelTierComparisonRow {
+  modelTier: ModelTierId;
+  label: string;
+  provider: string;
+  totalP50Ms: number;
+  totalP95Ms: number;
+  ttftMs: number;
+  costPer1kQueriesUsd: number;
+  monthlyCost1MUsd: number;
+  qualityIndex: number;
+  selected: boolean;
+}
+
+export interface WaterfallAnalysisReport {
+  config: WaterfallConfig;
+  stages: WaterfallStageMetric[];
+  totalP50Ms: number;
+  totalP95Ms: number;
+  costPer1kQueriesUsd: number;
+  monthlyCost1MUsd: number;
+  estimatedInputTokens: number;
+  estimatedOutputTokens: number;
+  cacheSavingsPct: number;
+  modelComparisons: ModelTierComparisonRow[];
+}
+
+export interface RegressionMetricsSnapshot {
+  recallAt5: number; // percentage 0 - 100
+  mrr: number; // percentage 0 - 100
+  ndcgAt5: number; // percentage 0 - 100
+  sentenceFaithfulness: number; // percentage 0 - 100
+  hallucinationRate: number; // percentage 0 - 100
+  p95LatencyMs: number; // milliseconds
+}
+
+export type RegressionMetricKey = keyof RegressionMetricsSnapshot;
+
+export interface RegressionMetricDiffRow {
+  key: RegressionMetricKey;
+  label: string;
+  unit: '%' | 'ms';
+  higherIsBetter: boolean;
+  baseline: number;
+  candidate: number;
+  delta: number;
+  improved: boolean;
+  regressed: boolean;
+  status: 'improved' | 'unchanged' | 'warning' | 'blocking';
+}
+
+export interface CiGateRuleEvaluation {
+  ruleId: string;
+  label: string;
+  threshold: string;
+  actual: string;
+  severity: 'blocking' | 'advisory';
+  passed: boolean;
+}
+
+export type CiGateVerdict = 'CI GATE PASS' | 'BLOCK MERGE';
+
+export interface RegressionGateThresholds {
+  maxFaithfulnessDropPct: number;
+  maxHallucinationRatePct: number;
+}
+
+export interface RegressionDiffReport {
+  baselineLabel: string;
+  candidateLabel: string;
+  verdict: CiGateVerdict;
+  passed: boolean;
+  blockingReasons: string[];
+  advisoryWarnings: string[];
+  rulesEvaluated: CiGateRuleEvaluation[];
+  metrics: RegressionMetricDiffRow[];
+  markdownPrReport: string;
+}

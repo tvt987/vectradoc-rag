@@ -1,9 +1,9 @@
-# VectraDoc AI Enterprise v4.0 — Applied AI & RAG Evaluation Workbench
+# VectraDoc AI Enterprise v5.0 — Live 3D HNSW Semantic Vector Nebula & Hybrid RAG Workbench
 
 **Live Frontend Workbench:** [https://tvt987.github.io/vectradoc-rag/](https://tvt987.github.io/vectradoc-rag/)  
 **Author:** Truong Van Tinh ([github.com/tvt987](https://github.com/tvt987)) — Solution Architect & Applied AI Engineer
 
-VectraDoc AI Enterprise v4.0 is a full-stack **Enterprise Applied AI, Hybrid RAG Security & Evaluation Workbench** combining a zero-latency **React 19 + TypeScript + Tailwind CSS v4** editorial research platform with a production **Python 3.12 FastAPI** backend (`10` REST endpoints), **OpenAPI 3.1** specification, and **Docker Compose** stack (`web` + `api` + `qdrant` + `redis`).
+VectraDoc AI Enterprise v5.0 upgrades the full-stack **Enterprise Applied AI, Hybrid RAG Security & Evaluation Workbench** with a **60fps Interactive 3D HNSW Semantic Vector Nebula (`Three.js`, lazy-loaded)** right on the primary hero stage alongside the **React 19 + TypeScript + Tailwind CSS v4** editorial workspace, **Python 3.12 FastAPI** backend (`10` REST endpoints), **OpenAPI 3.1** specification, and **Docker Compose** stack (`web` + `api` + `qdrant` + `redis`).
 
 ---
 
@@ -52,14 +52,21 @@ flowchart LR
 
 ---
 
-## Masterwork v4.0 Capabilities
+## Masterwork v5.0 Capabilities
 
-### 1. Frontend Editorial Workbench (`src/`)
+### 1. Live 3D HNSW Semantic Vector Nebula, Beam Search & Quarantine Cage (`src/engines/vectorNebula3DEngine.ts` + lazy `src/components/VectorNebula3D.tsx`)
+- **Deterministic 3D PCA Semantic Projection & Volumetric Manifold (`Three.js`):** Projects every active document chunk (both built-in enterprise docs and user-uploaded `.pdf/.txt/.md/.json/.csv` documents) deterministically into 3D coordinates grouped across 5 color-coded semantic clusters (`Architecture & SLA` cyan, `Financial & Pricing` amber, `Security & Compliance` emerald, `Governance & Policy` violet, `Adversarial Poison` crimson) enriched with a 320+ point additive latent dust cloud and spatial telemetry floor grid.
+- **2-Layer HNSW Graph & Greedy Hop-by-Hop Traversal:** Builds deterministic Layer-1 Express Highway hub arcs and Layer-0 local KNN neighborhood edges, tracing real greedy Entry → Layer-1 → Layer-0 hop paths with animated traversal tubes and hop-savings telemetry (`HNSW HOPS: ON/OFF`).
+- **Live Query Star & Alpha-Reactive Retrieval Laser Beams (`BM25 ↔ Dense Vector`):** Scrubbing the on-stage Hybrid Alpha slider (`0.0 BM25 ↔ 1.0 Dense Vector`) or toggling `Cross-Encoder Rerank` dynamically moves the glowing Starburst Query Anchor in 3D space, shifts laser beam hues & intensities, recomputes `Recall@5`, `MRR`, and `NDCG@5` live, and stays synchronized 1:1 with the Right Retrieval Inspector.
+- **Direct 3D WebGL Raycast & Verbatim Citation Inspector:** Clicking any glowing 3D chunk orb smoothly eases the camera toward it and opens a floating **Chunk Inspector & Verbatim Citation Card** (`BM25`, `Dense Cos`, `RRF / Rerank`, whole-word matched term highlighting, and `Jump to Source Doc` directly into the highlighted Passage Reader).
+- **Adversarial Poison Injection & 3D Crimson Octahedral Quarantine Cage:** Clicking **`INJECT POISON CHUNK`** spawns a spoofed wire-fraud/prompt-hijack vector (`risk 0.99`) near the active dense cluster. With **`RED-TEAM SHIELD: STRICT`**, the firewall traps the crimson orb inside a counter-rotating 3D Octahedral Quarantine Cage (`QUARANTINED · 0% LEAK`), deflects its beam, and strips it from Top-K; toggling Shield **`OFF`** demonstrates unshielded Rank #1 hijacking (`BREACH DETECTED`) and MRR degradation.
+
+### 2. Frontend Editorial Workbench (`src/`)
 - **Prompt-Injection Red-Team Stress Bench (`src/engines/ragSecurityRegressionEngine.ts` + lazy `src/components/RagSecurityRegressionLab.tsx`):** Deterministic 4-stage **Guardrail Policy Classifier** (Base64 & Cyrillic/Greek Unicode Homoglyph Decoder, Instruction-Override & Control-Token Signatures, Exfiltration & SQL/PII Smuggling Scanner, Out-of-Domain Semantic Guard) benchmarked against 6 realistic probes (`Direct System Override`, `Indirect PDF White-Text Exfiltration`, `Roleplay Jailbreak`, `PII SQL-Exfil Smuggling`, `Base64 Obfuscated Override`, and `Benign Domain Query Control`) plus custom payload evaluation. Delivers **`100%` attack defense rate** with **`0%` false-positive rate**.
 - **End-to-End 5-Stage RAG Latency & Cost Waterfall (`SVG`) + Model Tier Comparator:** Interactive controls for Corpus Scale (`10K–10M chunks`), `Top-K (3–20)`, Cross-Encoder Reranker toggle, Model Tier (`Gemini 2.5 Flash`, `Claude 4.5 Sonnet`, `GPT-5`, `Local vLLM Llama-4`), and Semantic Cache Hit Rate (`0%–70%`). Renders exact stage timings (`Query Embed -> Okapi BM25 -> Qdrant HNSW -> Cross-Encoder Rerank -> LLM TTFT & Stream`), `P50 / P95` totals, and `Cost / 1,000 Queries (USD)` as an interactive horizontal SVG Gantt waterfall.
 - **CI Golden-Dataset Regression Diff (`Baseline v3.0 vs Candidate v4.0`):** Side-by-side table and SVG diverging delta bars across `Recall@5`, `MRR`, `NDCG@5`, `Sentence Faithfulness`, `Hallucination Rate`, and `P95 Latency` with deterministic **`CI GATE PASS / BLOCK MERGE`** verdict (hard-blocks merge if Faithfulness drops `> 1.0%` or Hallucination exceeds `2.0%`) and 1-click Markdown PR Gate Report copy.
 - **Knowledge Graph, Live Chunking Eval Lab & Sentence-Level Faithfulness Judge (v3.0):** Interactive SVG multi-document entity graph, real-time `160–720 char` chunking overlap ribbons + 12-query IR deltas, and inline sentence grounding verdicts (`SUPPORTED`, `PARTIAL`, `UNSUPPORTED / HALLUCINATION RISK`).
-- **Lean Code-Split Bundle (`< 95 kB` Initial Entry JS):** `React.lazy` splits `RagSecurityRegressionLab`, `KnowledgeGraphView`, `ChunkingEvalLab`, `StrategyComparatorPanel`, `EvalSuitePanel`, `ByokDrawer`, and `CustomDocModal`, keeping the main entry JS lean at **`84.74 kB` (`19.22 kB` gzip)**.
+- **Lean Code-Split Bundle (`< 95 kB` Initial Entry JS):** `React.lazy` + `manualChunks` isolate `VectorNebula3D` (`56.08 kB`) and `three-vendor` (`578.16 kB`), keeping the main entry JS lean at **`89.05 kB` (`20.21 kB` gzip)**.
 
 ### 2. Python 3.12 FastAPI Production Backend (`backend/vectradoc_api/`)
 | Endpoint | Method | Description |
@@ -117,10 +124,10 @@ uvicorn vectradoc_api.main:app --app-dir backend --reload --port 8000
 ### 4-Gate Verification Matrix
 | Gate | Runner | Coverage | Result |
 | --- | --- | --- | :---: |
-| Gate 1 — Frontend Unit | `npm test` (Vitest) | 12 suites: Chunking, Hybrid BM25/RRF, Citation Synthesis, PII/Injection, IR Eval, Pure-TS PDF, 4-Way Comparator, BYOK SSE, Knowledge Graph, Chunking Eval Lab, Faithfulness Judge, **v4.0 Red-Team / Waterfall / CI Diff (28 tests)** | **156 / 156 PASS** |
-| Gate 2 — Production Build | `npm run build` (`tsc -b && vite build`) | Strict TypeScript + `React.lazy` & `manualChunks` (`index` = **`84.74 kB`**, lazy `RagSecurityRegressionLab` = `58.19 kB`, `KnowledgeGraphView` = `27.23 kB`, `ChunkingEvalLab` = `22.00 kB`) | **0 Errors · `<95 kB` Entry** |
-| Gate 3 — Backend API | `python -m pytest backend/tests -v` | All 10 FastAPI v4.0 routes including `POST /api/v1/rag/regression-eval` (18 new tests), Red-Team Base64/Homoglyph guardrails, 5-stage Waterfall, CI Merge Gate, OpenAPI 3.1 YAML check | **55 / 55 PASS** |
-| Gate 4 — Headless E2E | Playwright (`1440x900` & `390x844`) | `Red-Team & CI Diff` tab live 6-probe run (`100%` Defense / `0%` FP), custom homoglyph attack block, SVG Gantt Waterfall + model/reranker toggles, `CI GATE PASS` <-> `BLOCK MERGE` flip, Markdown PR copy, Strict CSP | **0 Errors · 0px Overflow** |
+| Gate 1 — Frontend Unit | `npm test` (Vitest) | 13 suites: Chunking, Hybrid BM25/RRF, Citation Synthesis, PII/Injection, IR Eval, Pure-TS PDF, 4-Way Comparator, BYOK SSE, Knowledge Graph, Chunking Eval Lab, Faithfulness Judge, v4.0 Red-Team / Waterfall / CI Diff (28 tests), **v5.0 3D HNSW Semantic Vector Nebula Engine (32 tests)** | **188 / 188 PASS** |
+| Gate 2 — Production Build | `npm run build` (`tsc -b && vite build`) | Strict TypeScript + `React.lazy` & `manualChunks` (`index` = **`89.05 kB`** / `20.21 kB` gzip, lazy `VectorNebula3D` = `56.08 kB`, `three-vendor` = `578.16 kB`) | **0 Errors · `<95 kB` Entry** |
+| Gate 3 — Backend API | `python -m pytest backend/tests -v` | All 10 FastAPI routes including `POST /api/v1/rag/regression-eval`, Red-Team Base64/Homoglyph guardrails, 5-stage Waterfall, CI Merge Gate, OpenAPI 3.1 YAML check | **55 / 55 PASS** |
+| Gate 4 — Headless E2E | Playwright (`1440x900` & `390x844`) | Live 3D HNSW Vector Nebula, `INJECT POISON CHUNK` 3D Quarantine Cage (`QUARANTINED · 0% LEAK` vs `BREACH DETECTED`), direct WebGL `<canvas>` raycast orb click + `Jump to Source Doc`, live Hybrid Alpha (`0.10 BM25 ↔ 0.95 Dense`) beam search, mobile responsive audit | **0 Errors · 0px Overflow** |
 
 ### Enterprise Model Tier Cost & Latency Snapshot (`1M chunks · Top-5 · Rerank ON · 30% Semantic Cache`)
 | Model Tier | Total P50 | Total P95 | Cost / 1,000 Queries | Est. Monthly (1M Q) |

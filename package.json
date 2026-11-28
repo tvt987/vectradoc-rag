@@ -1,9 +1,9 @@
 {
   "name": "vectradoc-rag",
   "private": true,
-  "version": "4.0.0",
+  "version": "5.0.0",
   "type": "module",
-  "description": "VectraDoc AI v4.0 — Enterprise Applied AI & RAG Evaluation Workbench with Red-Team Guardrails, 5-Stage Latency/Cost Waterfall, CI Regression Diff, Knowledge Graph & Faithfulness Judge",
+  "description": "VectraDoc AI v5.0 — Live 3D HNSW Semantic Vector Nebula, Interactive Query Beam Search, Adversarial Quarantine Cage & Enterprise Hybrid RAG Workbench",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
@@ -13,12 +13,14 @@
   },
   "dependencies": {
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.9",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
+    "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^4.3.4",
     "tailwindcss": "^4.0.9",
     "typescript": "^5.7.3",

@@ -676,3 +676,147 @@ export interface RegressionDiffReport {
   metrics: RegressionMetricDiffRow[];
   markdownPrReport: string;
 }
+
+/* =========================================================================
+ * v5.0 Types: 3D HNSW Semantic Vector Nebula, Beam Search & Quarantine Cage
+ * ========================================================================= */
+
+export type SemanticClusterId =
+  | 'architecture'
+  | 'finance'
+  | 'security'
+  | 'governance'
+  | 'adversarial';
+
+export interface Vec3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface SemanticClusterMeta {
+  id: SemanticClusterId;
+  label: string;
+  shortLabel: string;
+  colorHex: string;
+  glowHex: string;
+  centroid: Vec3;
+}
+
+export interface NebulaChunkNode {
+  id: string;
+  chunk: DocumentChunk;
+  cluster: SemanticClusterId;
+  colorHex: string;
+  position: Vec3;
+  hnswLayer: 0 | 1;
+  isEntryPoint: boolean;
+  isPoison: boolean;
+  riskScore: number; // 0.00 - 0.99
+  matchedSecurityRules: string[];
+  quarantined: boolean;
+  rank: number | null; // 1..topK when retrieved
+  bm25Score: number;
+  cosineScore: number;
+  rrfScore: number;
+  rerankScore: number;
+  finalScore: number;
+  beamIntensity: number; // 0..1
+  matchedTerms: string[];
+  orbRadius: number;
+}
+
+export interface HnswGraphEdge {
+  id: string;
+  sourceId: string;
+  targetId: string;
+  layer: 0 | 1;
+  similarity: number;
+  distance3D: number;
+}
+
+export interface HnswHopStep {
+  stepIndex: number;
+  fromId: string;
+  toId: string;
+  layer: 0 | 1;
+  distanceToQuery: number;
+  isOnWinningPath: boolean;
+}
+
+export interface HnswTraversalTrace {
+  entryNodeId: string | null;
+  targetNodeId: string | null;
+  layer1Hops: number;
+  layer0Hops: number;
+  totalVisited: number;
+  totalNodes: number;
+  comparisonsSavedPct: number;
+  winningPathNodeIds: string[];
+  steps: HnswHopStep[];
+}
+
+export interface RetrievalBeam {
+  targetNodeId: string;
+  rank: number;
+  intensity: number;
+  bm25Weight: number;
+  denseWeight: number;
+  finalScore: number;
+  isBreach: boolean;
+  colorHex: string;
+}
+
+export interface LatentDustPoint {
+  x: number;
+  y: number;
+  z: number;
+  colorHex: string;
+  cluster: SemanticClusterId;
+  size: number;
+}
+
+export interface NebulaIrMetrics {
+  recallAt5: number;
+  mrr: number;
+  ndcgAt5: number;
+  avgCosineTopK: number;
+  avgBm25TopK: number;
+  queryLatencyMs: number;
+}
+
+export interface PoisonDefenseStatus {
+  injected: boolean;
+  shieldStrict: boolean;
+  poisonNodeId: string | null;
+  riskScore: number;
+  matchedRules: string[];
+  quarantined: boolean;
+  breachDetected: boolean;
+  leakRatePct: number;
+  statusBadge: string;
+  poisonRankWhenUnshielded: number | null;
+}
+
+export interface NebulaQuickQueryPreset {
+  id: string;
+  label: string;
+  query: string;
+  targetClusters: SemanticClusterId[];
+}
+
+export interface NebulaSceneSnapshot {
+  query: string;
+  alpha: number;
+  enableReranker: boolean;
+  nodes: NebulaChunkNode[];
+  edges: HnswGraphEdge[];
+  dustCloud: LatentDustPoint[];
+  queryAnchor: Vec3;
+  beams: RetrievalBeam[];
+  hnswTrace: HnswTraversalTrace;
+  metrics: NebulaIrMetrics;
+  poisonStatus: PoisonDefenseStatus;
+  clusterCounts: Record<SemanticClusterId, number>;
+  topKNodeIds: string[];
+}

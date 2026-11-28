@@ -34,6 +34,7 @@ export interface Translations {
 
   // Center pane
   workspaceTitle: string;
+  modeNebula: string;
   modeSplit: string;
   modeChat: string;
   modeReader: string;
@@ -230,7 +231,7 @@ export interface Translations {
 
 export const TRANSLATIONS: Record<Locale, Translations> = {
   en: {
-    brandSubtitle: 'Hybrid RAG & Citation Faithfulness Workspace',
+    brandSubtitle: '3D HNSW Semantic Vector Nebula & Citation Faithfulness Workbench',
     docsActive: 'Active Docs',
     chunksIndexed: 'Chunks',
     indexTime: 'Index',
@@ -260,10 +261,11 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     avgWordsPerChunk: 'Avg words/chunk',
     piiEntitiesDetected: 'PII Entities',
 
-    workspaceTitle: 'Grounded Research & Citation Reader',
-    modeSplit: 'Split View',
+    workspaceTitle: 'Semantic Vector Nebula & Grounded Citations',
+    modeNebula: '3D Vector Nebula (HNSW)',
+    modeSplit: 'Document & Citations',
     modeChat: 'Q&A Focus',
-    modeReader: 'Passage Reader',
+    modeReader: 'Reader',
     askPlaceholder:
       'Ask across architecture RFCs, Decree 13 PDPD, SOC 2 security, Q4 10-K, or uploaded docs...',
     askButton: 'Retrieve & Cite',
@@ -462,7 +464,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
   },
 
   vi: {
-    brandSubtitle: 'Nền tảng Hybrid RAG & Kiểm chứng Trích dẫn Doanh nghiệp',
+    brandSubtitle: 'Tinh vân Vector 3D HNSW & Nền tảng Hybrid RAG Doanh nghiệp',
     docsActive: 'Tài liệu',
     chunksIndexed: 'Đoạn (Chunks)',
     indexTime: 'Chỉ mục',
@@ -492,8 +494,9 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     avgWordsPerChunk: 'TB từ / đoạn',
     piiEntitiesDetected: 'Thực thể PII',
 
-    workspaceTitle: 'Hỏi đáp Có dẫn chứng & Đọc đoạn gốc',
-    modeSplit: 'Chia đôi',
+    workspaceTitle: 'Tinh vân Vector 3D & Đọc dẫn chứng',
+    modeNebula: '3D Vector Nebula (HNSW)',
+    modeSplit: 'Tài liệu & Trích dẫn',
     modeChat: 'Hỏi đáp',
     modeReader: 'Đọc văn bản',
     askPlaceholder:

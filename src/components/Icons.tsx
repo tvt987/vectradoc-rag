@@ -261,3 +261,44 @@ export const CopyClipboardIcon: React.FC<IconProps> = ({ className = 'w-3.5 h-3.
     <path d="M13 6.5V4.4C13 3.63 12.37 3 11.6 3H5.4C4.63 3 4 3.63 4 4.4V12.6C4 13.37 4.63 14 5.4 14H7" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
   </svg>
 );
+
+export const Nebula3DIcon: React.FC<IconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+    <path d="M10 2.5L16.5 6.2V13.8L10 17.5L3.5 13.8V6.2L10 2.5Z" stroke="currentColor" strokeWidth="1.35" strokeLinejoin="round" />
+    <path d="M10 10L16.5 6.2M10 10L3.5 6.2M10 10V17.5" stroke="currentColor" strokeWidth="1.2" strokeOpacity="0.65" />
+    <circle cx="10" cy="10" r="2.1" fill="#22D3EE" />
+    <circle cx="16.5" cy="6.2" r="1.4" fill="#FBBF24" />
+    <circle cx="3.5" cy="13.8" r="1.4" fill="#34D399" />
+  </svg>
+);
+
+export const QuarantineCageIcon: React.FC<IconProps> = ({ className = 'w-3.5 h-3.5' }) => (
+  <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+    <path d="M10 2.2L17.2 10L10 17.8L2.8 10L10 2.2Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+    <path d="M2.8 10H17.2M10 2.2V17.8" stroke="currentColor" strokeWidth="1.15" strokeOpacity="0.55" />
+    <circle cx="10" cy="10" r="2.5" fill="currentColor" />
+  </svg>
+);
+
+export const HnswLayersIcon: React.FC<IconProps> = ({ className = 'w-3.5 h-3.5' }) => (
+  <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+    <path d="M10 3.2L17 6.8L10 10.4L3 6.8L10 3.2Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+    <path d="M3 10.6L10 14.2L17 10.6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M3 13.8L10 17.2L17 13.8" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" strokeOpacity="0.65" />
+  </svg>
+);
+
+export const ResetCameraIcon: React.FC<IconProps> = ({ className = 'w-3.5 h-3.5' }) => (
+  <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+    <path d="M4.5 10A5.5 5.5 0 1 1 6.4 14.2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    <path d="M4.2 6.8V10.4H7.8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+export const CrosshairFocusIcon: React.FC<IconProps> = ({ className = 'w-3.5 h-3.5' }) => (
+  <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+    <circle cx="10" cy="10" r="5.5" stroke="currentColor" strokeWidth="1.4" />
+    <circle cx="10" cy="10" r="1.6" fill="currentColor" />
+    <path d="M10 2.5V5M10 15V17.5M2.5 10H5M15 10H17.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+  </svg>
+);

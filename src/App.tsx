@@ -34,10 +34,14 @@ import type {
 
 type MobilePane = 'corpus' | 'workspace' | 'inspector';
 
+const INITIAL_HERO_QUERY =
+  'SLA p99 latency 45ms Con Cung 5,000 RPS concurrency Redis Lua ROWVERSION containment';
+
 export function App() {
   const [locale, setLocale] = useState<Locale>('en');
-  const [theme, setTheme] = useState<ThemeMode>('light');
+  const [theme, setTheme] = useState<ThemeMode>('dark');
   const [mobilePane, setMobilePane] = useState<MobilePane>('workspace');
+  const [focusReaderToken, setFocusReaderToken] = useState<number>(0);
 
   const [documents, setDocuments] = useState<CorpusDocument[]>(BUILT_IN_DOCUMENTS);
   const [chunkingConfig, setChunkingConfig] = useState<ChunkingConfig>({
@@ -123,6 +127,44 @@ export function App() {
       totalIndexMs: Number((chunked.latencyMs + index.buildLatencyMs).toFixed(2)),
     };
   }, [indexedDocuments, chunkingConfig]);
+
+  // Seed initial live query turn once on mount so Frame 1 displays live 3D beams + live Right Inspector telemetry
+  const seededInitialTurnRef = useRef(false);
+  useEffect(() => {
+    if (seededInitialTurnRef.current || hybridIndex.totalDocs === 0) return;
+    seededInitialTurnRef.current = true;
+    const retrieval = retrieveHybrid(hybridIndex, INITIAL_HERO_QUERY, retrievalConfig);
+    const answer = synthesizeGroundedAnswer(INITIAL_HERO_QUERY, retrieval.results, {
+      enablePiiGuard: redactAnswers,
+      blockPromptInjection: blockInjections,
+    });
+    const turnId = 'turn-initial-hero';
+    setTurns([
+      {
+        id: turnId,
+        timestamp: new Date().toISOString(),
+        query: INITIAL_HERO_QUERY,
+        retrieval,
+        answer,
+        synthesisMode: 'extractive',
+        isStreaming: false,
+      },
+    ]);
+    setActiveTurnId(turnId);
+    if (answer.citations.length > 0) {
+      const first = answer.citations[0];
+      setReaderDocId(first.docId);
+      setActiveHighlight({
+        docId: first.docId,
+        startOffset: first.startOffset,
+        endOffset: first.endOffset,
+        sentenceStartOffset: first.sentenceStartOffset,
+        sentenceEndOffset: first.sentenceEndOffset,
+        citationNumber: first.citationNumber,
+        heading: first.heading,
+      });
+    }
+  }, [hybridIndex, retrievalConfig, redactAnswers, blockInjections]);
 
   // Live re-evaluate active extractive turn when alpha, reranker, chunking, or guard settings change
   useEffect(() => {
@@ -324,12 +366,14 @@ export function App() {
       endOffset: item.chunk.endOffset,
       heading: item.chunk.heading,
     });
+    setFocusReaderToken((n) => n + 1);
     setMobilePane('workspace');
   };
 
   const handleInspectSpan = (highlight: ActiveHighlight) => {
     setReaderDocId(highlight.docId);
     setActiveHighlight(highlight);
+    setFocusReaderToken((n) => n + 1);
     setMobilePane('workspace');
   };
 
@@ -359,6 +403,7 @@ export function App() {
     if (activeHighlight?.docId !== docId) {
       setActiveHighlight(null);
     }
+    setFocusReaderToken((n) => n + 1);
     setMobilePane('workspace');
   };
 
@@ -439,7 +484,7 @@ export function App() {
       </div>
 
       {/* Main 3-Pane Desktop Research Split / Responsive Mobile Single Pane */}
-      <div className="flex-1 min-h-0 w-full grid grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)_390px] overflow-hidden">
+      <div className="flex-1 min-h-0 w-full grid grid-cols-1 lg:grid-cols-[255px_minmax(0,1fr)_350px] overflow-hidden">
         {/* Left Pane: Document Corpus & Chunking Settings */}
         <div
           className={`${
@@ -475,6 +520,11 @@ export function App() {
             turns={turns}
             activeTurnId={activeTurn?.id ?? null}
             retrievalConfig={retrievalConfig}
+            onRetrievalConfigChange={setRetrievalConfig}
+            hybridIndex={hybridIndex}
+            blockInjections={blockInjections}
+            onToggleBlockInjections={() => setBlockInjections((v) => !v)}
+            focusReaderToken={focusReaderToken}
             indexedDocuments={indexedDocuments}
             chunks={chunks}
             activeHighlight={activeHighlight}

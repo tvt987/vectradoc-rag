@@ -21,6 +21,8 @@ interface HeaderBarProps {
   indexLatencyMs: number;
   piiGuardActive: boolean;
   onPrint: () => void;
+  shortcutsOpen: boolean;
+  onToggleShortcuts: () => void;
 }
 
 export const HeaderBar: React.FC<HeaderBarProps> = ({
@@ -35,6 +37,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   indexLatencyMs,
   piiGuardActive,
   onPrint,
+  shortcutsOpen,
+  onToggleShortcuts,
 }) => {
   return (
     <header
@@ -193,6 +197,24 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           <span className="hidden sm:inline">
             {theme === 'light' ? t.themeDark : t.themeLight}
           </span>
+        </button>
+
+        {/* Studio Keyboard Shortcuts Legend Trigger (?) */}
+        <button
+          type="button"
+          onClick={onToggleShortcuts}
+          data-testid="shortcuts-toggle-btn"
+          aria-expanded={shortcutsOpen}
+          aria-label={locale === 'vi' ? 'Bảng phím tắt Studio' : 'Studio keyboard shortcuts'}
+          title={locale === 'vi' ? 'Phím tắt (?)' : 'Shortcuts (?)'}
+          className="hidden sm:inline-flex items-center justify-center px-2 py-1.5 rounded-md border font-mono-code text-xs font-semibold transition-colors cursor-pointer"
+          style={{
+            backgroundColor: shortcutsOpen ? 'var(--accent-burgundy-soft)' : 'var(--bg-paper)',
+            borderColor: shortcutsOpen ? 'var(--accent-burgundy-border)' : 'var(--border-hairline)',
+            color: shortcutsOpen ? 'var(--accent-burgundy)' : 'var(--ink-secondary)',
+          }}
+        >
+          ?
         </button>
 
         {/* Print A4 Audit */}

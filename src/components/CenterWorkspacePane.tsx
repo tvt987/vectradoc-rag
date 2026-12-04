@@ -168,6 +168,26 @@ export const CenterWorkspacePane: React.FC<CenterWorkspacePaneProps> = ({
     }
   }, [focusReaderToken]);
 
+  // Wire VIP Studio keyboard shortcuts (1-5 center workspace tabs)
+  useEffect(() => {
+    const onCenterMode = (e: Event) => {
+      const mode = (e as CustomEvent<CenterMode>).detail;
+      if (
+        mode === 'nebula' ||
+        mode === 'split' ||
+        mode === 'chat' ||
+        mode === 'reader' ||
+        mode === 'graph' ||
+        mode === 'chunk-lab' ||
+        mode === 'red-team'
+      ) {
+        setViewMode(mode);
+      }
+    };
+    window.addEventListener('vectradoc:center-mode', onCenterMode);
+    return () => window.removeEventListener('vectradoc:center-mode', onCenterMode);
+  }, []);
+
   const readerDoc = readerDocId
     ? indexedDocuments.find((d) => d.id === readerDocId) ?? null
     : null;

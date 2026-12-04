@@ -9,6 +9,12 @@ import {
   buildVectorNebulaSpace,
   evaluateNebulaQuery,
 } from '../engines/vectorNebula3DEngine';
+import {
+  clampDevicePixelRatio,
+  clampFrameDeltaSeconds,
+  createFrameTelemetryMeter,
+  frameRateIndependentLerp,
+} from '../engines/wave9Smoothness';
 import type {
   CorpusDocument,
   DocumentChunk,
@@ -344,6 +350,8 @@ export const VectorNebula3D: React.FC<VectorNebula3DProps> = ({
 
   // Three.js mutable refs
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const fpsPillRef = useRef<HTMLSpanElement | null>(null);
+  const pausedRef = useRef<boolean>(false);
   const snapshotRef = useRef(snapshot);
   snapshotRef.current = snapshot;
   const selectedIdRef = useRef<string | null>(selectedNodeId);
@@ -423,9 +431,28 @@ export const VectorNebula3D: React.FC<VectorNebula3DProps> = ({
     setSelectedNodeId(null);
     startCameraFlight(DEFAULT_CAM_TARGET, DEFAULT_CAM_POS, 560);
     if (controlsRef.current) {
-      controlsRef.current.autoRotate = true;
+      controlsRef.current.autoRotate = !pausedRef.current;
     }
   }, [startCameraFlight]);
+
+  useEffect(() => {
+    const onReset = () => handleResetCamera();
+    const onTogglePlay = () => {
+      pausedRef.current = !pausedRef.current;
+      if (controlsRef.current) {
+        controlsRef.current.autoRotate = !pausedRef.current;
+      }
+      if (fpsPillRef.current && pausedRef.current) {
+        fpsPillRef.current.textContent = 'PAUSED';
+      }
+    };
+    window.addEventListener('vectradoc:reset-camera', onReset);
+    window.addEventListener('vectradoc:toggle-play', onTogglePlay);
+    return () => {
+      window.removeEventListener('vectradoc:reset-camera', onReset);
+      window.removeEventListener('vectradoc:toggle-play', onTogglePlay);
+    };
+  }, [handleResetCamera]);
 
   // 1. Mount Persistent Three.js Renderer, Cosmos Floor Grid, Lighting & OrbitControls
   useEffect(() => {
@@ -447,7 +474,7 @@ export const VectorNebula3D: React.FC<VectorNebula3DProps> = ({
 
     const width = Math.max(container.clientWidth, 320);
     const height = Math.max(container.clientHeight, 280);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(clampDevicePixelRatio(window.devicePixelRatio, 2));
     renderer.setSize(width, height, false);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.24;
@@ -694,15 +721,48 @@ export const VectorNebula3D: React.FC<VectorNebula3DProps> = ({
     });
     resizeObserver.observe(container);
 
-    // 60fps Animation Loop
+    // 60fps / 120Hz Animation Loop with visibilitychange + IntersectionObserver GPU Zero-Waste Gating
     let rafId = 0;
     let frameCount = 0;
+    let lastTs = performance.now();
+    let elapsed = 0;
+    let isVisibleInViewport = true;
+    let isLoopActive = false;
     const tempVec = new THREE.Vector3();
-    const clock = new THREE.Clock();
+    const motionQuery =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+    let reducedMotion = motionQuery ? motionQuery.matches : false;
+    if (reducedMotion) {
+      controls.autoRotate = false;
+    }
+    const fpsMeter = createFrameTelemetryMeter(500);
 
-    const animate = () => {
-      rafId = window.requestAnimationFrame(animate);
-      const elapsed = clock.getElapsedTime();
+    const stopLoop = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      isLoopActive = false;
+      if (fpsPillRef.current) fpsPillRef.current.textContent = 'IDLE · 0 GPU';
+    };
+
+    const animate = (now: number) => {
+      if (document.hidden || !isVisibleInViewport) {
+        stopLoop();
+        return;
+      }
+
+      const dt = clampFrameDeltaSeconds(now, lastTs, 0.05);
+      lastTs = now;
+      const sample = fpsMeter.recordFrame(now);
+      if (sample && fpsPillRef.current && !pausedRef.current) {
+        fpsPillRef.current.textContent = `${sample.fps} FPS · ${sample.frameTimeMs.toFixed(1)}ms`;
+      }
+
+      const motionScale = pausedRef.current ? 0 : reducedMotion ? 0.2 : 1;
+      elapsed += dt * motionScale;
       frameCount += 1;
 
       // Smooth camera flight easing
@@ -719,21 +779,22 @@ export const VectorNebula3D: React.FC<VectorNebula3DProps> = ({
 
       controls.update();
 
-      // Smoothly glide Query Star to live target position + pulse rings
+      // Smoothly glide Query Star to live target position (frame-rate-independent lerp) + pulse rings
       if (queryStarGroupRef.current) {
-        queryStarGroupRef.current.position.lerp(queryStarTargetPosRef.current, 0.14);
+        const starAlpha = frameRateIndependentLerp(8.8, dt);
+        queryStarGroupRef.current.position.lerp(queryStarTargetPosRef.current, starAlpha);
         const rA = queryStarGroupRef.current.getObjectByName('starRingA');
         const rB = queryStarGroupRef.current.getObjectByName('starRingB');
         if (rA) {
           rA.rotation.z = elapsed * 1.1;
           rA.rotation.x = Math.sin(elapsed * 0.7) * 0.55;
-          const pulse = 1 + Math.sin(elapsed * 3.2) * 0.08;
+          const pulse = reducedMotion ? 1 : 1 + Math.sin(elapsed * 3.2) * 0.08;
           rA.scale.setScalar(pulse);
         }
         if (rB) {
           rB.rotation.y = -elapsed * 0.9;
           rB.rotation.z = elapsed * 0.5;
-          const pulseB = 1 + Math.cos(elapsed * 2.6) * 0.1;
+          const pulseB = reducedMotion ? 1 : 1 + Math.cos(elapsed * 2.6) * 0.1;
           rB.scale.setScalar(pulseB);
         }
       }
@@ -773,7 +834,7 @@ export const VectorNebula3D: React.FC<VectorNebula3DProps> = ({
         }
         if (lockRing) {
           lockRing.rotation.z = elapsed * 1.25;
-          const s = 1 + Math.sin(elapsed * 4.0) * 0.05;
+          const s = reducedMotion ? 1 : 1 + Math.sin(elapsed * 4.0) * 0.05;
           lockRing.scale.setScalar(s);
         }
       }
@@ -817,12 +878,57 @@ export const VectorNebula3D: React.FC<VectorNebula3DProps> = ({
       }
 
       renderer.render(scene, camera);
+      rafId = window.requestAnimationFrame(animate);
     };
 
-    animate();
+    const startLoop = () => {
+      if (isLoopActive || document.hidden || !isVisibleInViewport) return;
+      isLoopActive = true;
+      lastTs = performance.now();
+      fpsMeter.reset(lastTs);
+      rafId = window.requestAnimationFrame(animate);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        stopLoop();
+      } else {
+        startLoop();
+      }
+    };
+
+    const handleReducedMotionChange = (e: MediaQueryListEvent) => {
+      reducedMotion = e.matches;
+      controls.autoRotate = !reducedMotion && !pausedRef.current;
+    };
+
+    const intersectionObserver =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              const entry = entries[0];
+              if (!entry) return;
+              isVisibleInViewport = entry.isIntersecting;
+              if (isVisibleInViewport && !document.hidden) {
+                startLoop();
+              } else {
+                stopLoop();
+              }
+            },
+            { threshold: 0.05 }
+          )
+        : null;
+    intersectionObserver?.observe(container);
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    motionQuery?.addEventListener('change', handleReducedMotionChange);
+    startLoop();
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      stopLoop();
+      intersectionObserver?.disconnect();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      motionQuery?.removeEventListener('change', handleReducedMotionChange);
       resizeObserver.disconnect();
       controls.removeEventListener('start', onControlStart);
       controls.dispose();
@@ -1594,6 +1700,20 @@ export const VectorNebula3D: React.FC<VectorNebula3DProps> = ({
             </span>
             <span className="sm:hidden">HNSW: {showHnswHops ? 'ON' : 'OFF'}</span>
           </button>
+
+          <span
+            data-testid="nebula-fps-pill"
+            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border font-mono-code text-[10px] font-semibold tabular-nums whitespace-nowrap"
+            style={{
+              backgroundColor: 'rgba(15, 23, 42, 0.85)',
+              borderColor: 'rgba(52, 211, 153, 0.35)',
+              color: '#6EE7B7',
+            }}
+            title="Live throttled 500ms WebGL frame telemetry (zero 60Hz React re-renders)"
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+            <span ref={fpsPillRef}>60 FPS · 16.7ms</span>
+          </span>
         </div>
       </div>
 

@@ -73,6 +73,18 @@ body,
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+
+button,
+a,
+[role='tab'] {
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 280px;
 }
 
 .font-editorial {
@@ -150,5 +162,19 @@ input[type="range"].editorial-range::-moz-range-thumb {
     height: auto !important;
     overflow: visible !important;
     width: 100% !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
+
+  .animate-pulse,
+  .animate-spin {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }

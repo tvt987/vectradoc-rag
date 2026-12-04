@@ -15,6 +15,22 @@ export default defineConfig({
           if (id.includes('node_modules/three')) {
             return 'three-vendor';
           }
+          if (
+            id.includes('/src/components/CenterWorkspacePane') ||
+            id.includes('\\src\\components\\CenterWorkspacePane') ||
+            id.includes('/src/components/DocumentChunkMinimap') ||
+            id.includes('\\src\\components\\DocumentChunkMinimap')
+          ) {
+            return 'workspace-pane';
+          }
+          if (
+            id.includes('/src/components/RightInspectorPane') ||
+            id.includes('\\src\\components\\RightInspectorPane') ||
+            id.includes('/src/components/LeftCorpusPane') ||
+            id.includes('\\src\\components\\LeftCorpusPane')
+          ) {
+            return 'inspector-panes';
+          }
           if (id.includes('/src/data/corpusDocuments')) {
             return 'corpus-data';
           }

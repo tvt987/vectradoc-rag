@@ -16,6 +16,7 @@ import { chunkCorpus } from './engines/chunkingEngine';
 import { synthesizeGroundedAnswer } from './engines/citationSynthesisEngine';
 import { buildHybridIndex, retrieveHybrid } from './engines/hybridRetrievalEngine';
 import { scanAndRedactPii } from './engines/piiGuardEngine';
+import { isEditableKeyboardTarget } from './engines/wave9Smoothness';
 import { TRANSLATIONS } from './i18n/translations';
 import type {
   ByokSessionConfig,
@@ -82,6 +83,7 @@ export function App() {
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('retrieval');
   const [evalReport, setEvalReport] = useState<EvalBenchmarkReport | null>(null);
   const [pasteModalOpen, setPasteModalOpen] = useState<boolean>(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
 
   const t = TRANSLATIONS[locale];
 
@@ -93,6 +95,57 @@ export function App() {
     return () => {
       abortControllerRef.current?.abort();
     };
+  }, []);
+
+  // VIP Pro Studio Keyboard Shortcuts (1-5 center tabs, Space play/pause 3D, R reset camera, L EN/VI, ? legend, Escape)
+  useEffect(() => {
+    const CENTER_MODE_KEYS = ['nebula', 'split', 'graph', 'chunk-lab', 'red-team'] as const;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShortcutsOpen(false);
+        setPasteModalOpen(false);
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isEditableKeyboardTarget(e.target)) return;
+
+      if (e.key === '?' || (e.shiftKey && e.key === '/')) {
+        e.preventDefault();
+        setShortcutsOpen((prev) => !prev);
+        return;
+      }
+
+      if (e.key >= '1' && e.key <= '5') {
+        const mode = CENTER_MODE_KEYS[Number(e.key) - 1];
+        if (mode) {
+          e.preventDefault();
+          setMobilePane('workspace');
+          window.dispatchEvent(new CustomEvent('vectradoc:center-mode', { detail: mode }));
+        }
+        return;
+      }
+
+      const lower = e.key.toLowerCase();
+      if (lower === 'l') {
+        e.preventDefault();
+        setLocale((prev) => (prev === 'en' ? 'vi' : 'en'));
+        return;
+      }
+      if (lower === 'r') {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent('vectradoc:reset-camera'));
+        return;
+      }
+      if (e.code === 'Space' || e.key === ' ') {
+        const tag = (e.target as HTMLElement | null)?.tagName?.toUpperCase();
+        if (tag !== 'BUTTON' && tag !== 'A') {
+          e.preventDefault();
+          window.dispatchEvent(new CustomEvent('vectradoc:toggle-play'));
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
   // Scan raw active documents for PII ledger visibility
@@ -444,6 +497,8 @@ export function App() {
         indexLatencyMs={totalIndexMs}
         piiGuardActive={redactPreIndex || redactAnswers || blockInjections}
         onPrint={() => window.print()}
+        shortcutsOpen={shortcutsOpen}
+        onToggleShortcuts={() => setShortcutsOpen((prev) => !prev)}
       />
 
       {/* Mobile 3-Pane Navigation Bar (< lg) */}
@@ -577,6 +632,68 @@ export function App() {
           />
         </div>
       </div>
+
+      {/* Studio Keyboard Shortcuts Legend Popover (?) */}
+      {shortcutsOpen && (
+        <div
+          data-testid="shortcuts-legend-panel"
+          role="dialog"
+          aria-label={locale === 'vi' ? 'Bảng phím tắt Studio' : 'Studio Keyboard Shortcuts'}
+          className="no-print fixed bottom-4 right-4 z-50 w-72 max-w-[calc(100vw-2rem)] rounded-xl border p-3.5 shadow-2xl"
+          style={{
+            backgroundColor: 'var(--bg-sheet)',
+            borderColor: 'var(--border-strong)',
+            color: 'var(--ink-primary)',
+          }}
+        >
+          <div
+            className="mb-2 flex items-center justify-between border-b pb-2"
+            style={{ borderColor: 'var(--border-hairline)' }}
+          >
+            <span
+              className="font-mono-code text-[10.5px] font-semibold uppercase tracking-wider"
+              style={{ color: 'var(--accent-burgundy)' }}
+            >
+              {locale === 'vi' ? 'Phím Tắt Nghiên Cứu' : 'Research Studio Shortcuts'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShortcutsOpen(false)}
+              className="rounded border px-1.5 py-0.5 font-mono-code text-[10px] font-semibold cursor-pointer"
+              style={{
+                borderColor: 'var(--border-hairline)',
+                color: 'var(--ink-muted)',
+              }}
+              aria-label="Close shortcuts"
+            >
+              ESC
+            </button>
+          </div>
+          <div className="space-y-1.5 font-mono-code text-[11px]">
+            {[
+              { k: '1-5', d: locale === 'vi' ? 'Chuyển tab 3D / Q&A / Graph / Chunk / Red-Team' : 'Switch 3D / Split / Graph / Chunk / Red-Team' },
+              { k: 'Space', d: locale === 'vi' ? 'Chạy / Tạm dừng xoay 3D Nebula' : 'Play / Pause 3D Nebula orbit' },
+              { k: 'R', d: locale === 'vi' ? 'Đặt lại góc máy 3D Nebula' : 'Reset 3D Nebula camera' },
+              { k: 'L', d: locale === 'vi' ? 'Đổi ngôn ngữ EN / VI' : 'Toggle EN / VI language' },
+              { k: '?', d: locale === 'vi' ? 'Hiện / Ẩn bảng phím tắt' : 'Toggle shortcuts legend' },
+            ].map((row) => (
+              <div key={row.k} className="flex items-center justify-between gap-2">
+                <span style={{ color: 'var(--ink-secondary)' }}>{row.d}</span>
+                <kbd
+                  className="shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold"
+                  style={{
+                    backgroundColor: 'var(--bg-paper)',
+                    borderColor: 'var(--border-strong)',
+                    color: 'var(--ink-primary)',
+                  }}
+                >
+                  {row.k}
+                </kbd>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Lazy-Loaded Paste Custom Document Modal */}
       {pasteModalOpen && (

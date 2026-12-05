@@ -1,0 +1,662 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import {
+  StudioStageRuntime,
+  type RenderTier,
+} from '../graphics';
+import {
+  CLUSTER_CRYSTAL_HEX,
+  OBSERVATORY_CAMERA_PRESETS,
+  buildArchiveObservatory,
+  type ArchiveObservatoryController,
+  type ObservatoryCameraPreset,
+  type ObservatoryLightingMode,
+} from '../scene/buildArchiveObservatory';
+import { SEMANTIC_CLUSTERS } from '../engines/vectorNebula3DEngine';
+import type {
+  Locale,
+  NebulaChunkNode,
+  NebulaSceneSnapshot,
+} from '../types/rag';
+
+export interface HnswObservatoryStageProps {
+  locale: Locale;
+  snapshot: NebulaSceneSnapshot;
+  lightingMode: ObservatoryLightingMode;
+  onLightingModeChange: (next: ObservatoryLightingMode) => void;
+  cutawayEnabled: boolean;
+  onToggleCutaway: () => void;
+  showHnswLayers: boolean;
+  enableReranker: boolean;
+  selectedNodeId: string | null;
+  onSelectNode: (node: NebulaChunkNode | null) => void;
+}
+
+interface CameraFlight {
+  active: boolean;
+  startMs: number;
+  durationMs: number;
+  fromPos: THREE.Vector3;
+  toPos: THREE.Vector3;
+  fromTarget: THREE.Vector3;
+  toTarget: THREE.Vector3;
+}
+
+export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
+  locale,
+  snapshot,
+  lightingMode,
+  onLightingModeChange,
+  cutawayEnabled,
+  onToggleCutaway,
+  showHnswLayers,
+  enableReranker,
+  selectedNodeId,
+  onSelectNode,
+}) => {
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const fpsReadoutRef = useRef<HTMLSpanElement | null>(null);
+
+  const [cameraPreset, setCameraPreset] = useState<ObservatoryCameraPreset>('hero');
+  const [paused, setPaused] = useState(false);
+  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+  const [hoverCoords, setHoverCoords] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [webglError, setWebglError] = useState<string | null>(null);
+
+  const pausedRef = useRef(false);
+  pausedRef.current = paused;
+
+  const runtimeRef = useRef<StudioStageRuntime | null>(null);
+  const controllerRef = useRef<ArchiveObservatoryController | null>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const controlsRef = useRef<OrbitControls | null>(null);
+  const onSelectNodeRef = useRef(onSelectNode);
+  onSelectNodeRef.current = onSelectNode;
+  const snapshotRef = useRef(snapshot);
+  snapshotRef.current = snapshot;
+
+  const flightRef = useRef<CameraFlight>({
+    active: false,
+    startMs: 0,
+    durationMs: 560,
+    fromPos: new THREE.Vector3(),
+    toPos: new THREE.Vector3(),
+    fromTarget: new THREE.Vector3(),
+    toTarget: new THREE.Vector3(),
+  });
+
+  const flyToPreset = useCallback((preset: ObservatoryCameraPreset) => {
+    setCameraPreset(preset);
+    const cam = cameraRef.current;
+    const ctrl = controlsRef.current;
+    const spec = OBSERVATORY_CAMERA_PRESETS[preset];
+    if (!cam || !ctrl) return;
+
+    flightRef.current = {
+      active: true,
+      startMs: performance.now(),
+      durationMs: 520,
+      fromPos: cam.position.clone(),
+      toPos: new THREE.Vector3(spec.position[0], spec.position[1], spec.position[2]),
+      fromTarget: ctrl.target.clone(),
+      toTarget: new THREE.Vector3(spec.target[0], spec.target[1], spec.target[2]),
+    };
+    ctrl.autoRotate = preset === 'hero' && !pausedRef.current;
+    runtimeRef.current?.requestImmediateRender();
+  }, []);
+
+  const zoomCameraByFactor = useCallback((factor: number) => {
+    const cam = cameraRef.current;
+    const ctrl = controlsRef.current;
+    if (!cam || !ctrl) return;
+    flightRef.current.active = false;
+    const offset = cam.position.clone().sub(ctrl.target);
+    const nextLen = Math.max(4.4, Math.min(20.0, offset.length() * factor));
+    offset.setLength(nextLen);
+    cam.position.copy(ctrl.target).add(offset);
+    ctrl.update();
+    runtimeRef.current?.requestImmediateRender();
+  }, []);
+
+  // Keyboard shortcuts (R reset, Space pause/play)
+  useEffect(() => {
+    const onReset = () => flyToPreset('hero');
+    const onTogglePlay = () => {
+      setPaused((prev) => {
+        const next = !prev;
+        if (controlsRef.current) {
+          controlsRef.current.autoRotate = !next;
+        }
+        return next;
+      });
+    };
+    window.addEventListener('vectradoc:reset-camera', onReset);
+    window.addEventListener('vectradoc:toggle-play', onTogglePlay);
+    return () => {
+      window.removeEventListener('vectradoc:reset-camera', onReset);
+      window.removeEventListener('vectradoc:toggle-play', onTogglePlay);
+    };
+  }, [flyToPreset]);
+
+  // Mount persistent WebGL2 StudioStageRuntime & Archive Observatory ONCE
+  useEffect(() => {
+    const container = mountRef.current;
+    if (!container) return;
+
+    const width = Math.max(container.clientWidth, 320);
+    const height = Math.max(container.clientHeight, 320);
+    const heroCam = OBSERVATORY_CAMERA_PRESETS.hero;
+    const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 120);
+    camera.position.set(heroCam.position[0], heroCam.position[1], heroCam.position[2]);
+    cameraRef.current = camera;
+
+    let runtime: StudioStageRuntime;
+    let controller: ArchiveObservatoryController;
+    const tempScene = new THREE.Scene();
+
+    try {
+      runtime = new StudioStageRuntime({
+        container,
+        scene: tempScene,
+        camera,
+        hasRaycast: true,
+        swiftshaderMaxDpr: 1.0,
+        swiftshaderMinFrameIntervalMs: 145,
+        // Rule 9: direct DOM ref mutation (ZERO React setState inside rAF!)
+        onTelemetrySample: (fpsClamped: number, cpuMs: number, tier: RenderTier) => {
+          if (fpsReadoutRef.current) {
+            const tag = tier === 'high-gpu' ? 'GPU' : 'SW';
+            fpsReadoutRef.current.textContent = `${fpsClamped} FPS · ${cpuMs.toFixed(1)}ms | ${tag}`;
+          }
+        },
+      });
+      controller = buildArchiveObservatory(runtime.renderer, runtime.registry, runtime.renderTier);
+      // Swap runtime scene reference cleanly
+      (runtime as unknown as { scene: THREE.Scene }).scene = controller.scene;
+    } catch {
+      setWebglError('WebGL2 context unavailable in this browser.');
+      return;
+    }
+
+    runtimeRef.current = runtime;
+    controllerRef.current = controller;
+
+    const canvas = runtime.renderer.domElement;
+    const controls = new OrbitControls(camera, canvas);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.rotateSpeed = 0.72;
+    // Rule 12 CRITICAL: Disable OrbitControls native wheel hijacking so bare wheel scrolls the page!
+    controls.enableZoom = false;
+    controls.enablePan = false;
+    controls.minDistance = 4.4;
+    controls.maxDistance = 20.0;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.target.set(heroCam.target[0], heroCam.target[1], heroCam.target[2]);
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.36;
+    controlsRef.current = controls;
+
+    const onControlStart = () => {
+      flightRef.current.active = false;
+      controls.autoRotate = false;
+    };
+    controls.addEventListener('start', onControlStart);
+
+    // Rule 12: Modifier-gated wheel zoom ONLY when Ctrl/Meta/Alt is held; bare wheel scrolls page natively!
+    const onModifierWheel = (ev: WheelEvent) => {
+      if (ev.ctrlKey || ev.metaKey || ev.altKey) {
+        ev.preventDefault();
+        const factor = ev.deltaY > 0 ? 1.1 : 0.91;
+        const offset = camera.position.clone().sub(controls.target);
+        const nextLen = Math.max(4.4, Math.min(20.0, offset.length() * factor));
+        offset.setLength(nextLen);
+        camera.position.copy(controls.target).add(offset);
+        controls.update();
+      }
+    };
+    canvas.addEventListener('wheel', onModifierWheel, { passive: false });
+
+    // Direct 3D Raycast Hover & Click-to-Mutate
+    const raycaster = runtime.scratch.raycaster;
+    const pointerNdc = runtime.scratch.vec2A;
+    let downX = 0;
+    let downY = 0;
+    let lastHoveredId: string | null = null;
+
+    const pickNode = (clientX: number, clientY: number): NebulaChunkNode | null => {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      pointerNdc.set(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      raycaster.setFromCamera(pointerNdc, camera);
+
+      const poisonHit = controller.poisonHitMesh.parent?.visible
+        ? raycaster.intersectObject(controller.poisonHitMesh, false)
+        : [];
+      if (poisonHit.length > 0) {
+        return snapshotRef.current.nodes.find((n) => n.isPoison) ?? null;
+      }
+
+      const instHits = raycaster.intersectObject(controller.hitInstancedMesh, false);
+      if (instHits.length > 0 && instHits[0].instanceId !== undefined) {
+        const mapped = controller.getMappedNodes();
+        return mapped[instHits[0].instanceId]?.node ?? null;
+      }
+      return null;
+    };
+
+    const onPointerDown = (ev: PointerEvent) => {
+      downX = ev.clientX;
+      downY = ev.clientY;
+    };
+
+    const onPointerUp = (ev: PointerEvent) => {
+      if (Math.hypot(ev.clientX - downX, ev.clientY - downY) > 7) return;
+      const hit = pickNode(ev.clientX, ev.clientY);
+      if (hit) {
+        onSelectNodeRef.current(hit);
+        const mapped = controller.getMappedNodes().find((m) => m.node.id === hit.id);
+        if (mapped) {
+          flightRef.current = {
+            active: true,
+            startMs: performance.now(),
+            durationMs: 480,
+            fromPos: camera.position.clone(),
+            toPos: mapped.worldPos.clone().add(new THREE.Vector3(2.4, 1.5, 4.2)),
+            fromTarget: controls.target.clone(),
+            toTarget: mapped.worldPos.clone(),
+          };
+          controls.autoRotate = false;
+        }
+      }
+    };
+
+    const onPointerMove = (ev: PointerEvent) => {
+      const hit = pickNode(ev.clientX, ev.clientY);
+      const nextId = hit ? hit.id : null;
+      canvas.style.cursor = hit ? 'pointer' : 'grab';
+      if (nextId !== lastHoveredId) {
+        lastHoveredId = nextId;
+        setHoveredNodeId(nextId);
+      }
+      if (hit) {
+        const rect = canvas.getBoundingClientRect();
+        setHoverCoords({ x: ev.clientX - rect.left, y: ev.clientY - rect.top });
+      }
+    };
+
+    const onPointerLeave = () => {
+      if (lastHoveredId !== null) {
+        lastHoveredId = null;
+        setHoveredNodeId(null);
+      }
+    };
+
+    canvas.addEventListener('pointerdown', onPointerDown);
+    canvas.addEventListener('pointerup', onPointerUp);
+    canvas.addEventListener('pointermove', onPointerMove);
+    canvas.addEventListener('pointerleave', onPointerLeave);
+
+    // Sync initial state immediately before frame 1
+    controller.syncState({
+      snapshot: snapshotRef.current,
+      lightingMode: 'daylight',
+      cutawayEnabled: false,
+      showHnswLayers: true,
+      enableReranker: true,
+      selectedNodeId: null,
+    });
+
+    runtime.start((dt, elapsedSec) => {
+      const flight = flightRef.current;
+      if (flight.active) {
+        const tRaw = Math.min(1, (performance.now() - flight.startMs) / flight.durationMs);
+        const ease = 1 - Math.pow(1 - tRaw, 3);
+        camera.position.lerpVectors(flight.fromPos, flight.toPos, ease);
+        controls.target.lerpVectors(flight.fromTarget, flight.toTarget, ease);
+        if (tRaw >= 1) flight.active = false;
+      }
+      controls.update();
+      controller.updateFrame(dt, elapsedSec, pausedRef.current);
+    });
+
+    return () => {
+      canvas.removeEventListener('wheel', onModifierWheel);
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      canvas.removeEventListener('pointerup', onPointerUp);
+      canvas.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointerleave', onPointerLeave);
+      controls.removeEventListener('start', onControlStart);
+      controls.dispose();
+      controller.dispose();
+      runtime.dispose();
+      runtimeRef.current = null;
+      controllerRef.current = null;
+      cameraRef.current = null;
+      controlsRef.current = null;
+    };
+  }, []);
+
+  // Sync live state changes cleanly to the persistent 3D scene (dirty-checked!)
+  useEffect(() => {
+    const controller = controllerRef.current;
+    const runtime = runtimeRef.current;
+    if (!controller || !runtime) return;
+    controller.syncState({
+      snapshot,
+      lightingMode,
+      cutawayEnabled,
+      showHnswLayers,
+      enableReranker,
+      selectedNodeId,
+    });
+    runtime.invalidateShadows();
+    runtime.requestImmediateRender();
+  }, [snapshot, lightingMode, cutawayEnabled, showHnswLayers, enableReranker, selectedNodeId]);
+
+  // Dynamically derive hover callout from live snapshot (Rule 7: zero stale callout subtitles!)
+  const hoveredNode = useMemo(
+    () => (hoveredNodeId ? snapshot.nodes.find((n) => n.id === hoveredNodeId) ?? null : null),
+    [hoveredNodeId, snapshot.nodes],
+  );
+
+  const isDark = lightingMode === 'obsidian';
+  const hudBg = isDark ? 'rgba(13, 18, 30, 0.90)' : 'rgba(250, 251, 254, 0.92)';
+  const hudBorder = isDark ? 'rgba(148, 163, 184, 0.24)' : 'rgba(30, 41, 59, 0.16)';
+  const hudText = isDark ? '#F1F5F9' : '#0F172A';
+  const hudMuted = isDark ? '#94A3B8' : '#475569';
+  const activeBg = isDark ? '#1D4ED8' : '#1E3A8A';
+
+  const statusPillLabel = `${isDark ? (locale === 'vi' ? 'ĐÊM OBSIDIAN' : 'OBSIDIAN') : (locale === 'vi' ? 'SÁNG GALLERY' : 'DAYLIGHT')} · ${
+    cutawayEnabled
+      ? locale === 'vi'
+        ? 'MẶT CẮT LÕI'
+        : 'CUTAWAY CORE'
+      : cameraPreset === 'top-manifold'
+        ? 'MANIFOLD'
+        : cameraPreset === 'query-dive'
+          ? 'QUERY DIVE'
+          : 'HNSW L0–L3'
+  }`;
+
+  const handleSelectCamera = (preset: ObservatoryCameraPreset) => {
+    if (preset === 'cutaway' && !cutawayEnabled) {
+      onToggleCutaway();
+    } else if (preset !== 'cutaway' && cutawayEnabled) {
+      onToggleCutaway();
+    }
+    flyToPreset(preset);
+  };
+
+  return (
+    <section
+      aria-label="3D Library-Archive HNSW Observatory"
+      data-testid="vector-nebula-3d-stage"
+      className="relative w-full h-full min-h-[440px] lg:min-h-[580px] overflow-hidden select-none"
+      style={{
+        backgroundColor: isDark ? '#0C111D' : '#EAEFF6',
+        color: hudText,
+      }}
+    >
+      {/* Persistent Full-Bleed WebGL2 Canvas Host */}
+      <div
+        ref={mountRef}
+        data-testid="nebula-canvas-host"
+        className="absolute inset-0 w-full h-full"
+      />
+
+      {webglError && (
+        <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-xs font-mono-code">
+          {webglError}
+        </div>
+      )}
+
+      {/* Unified Top Camera, Lighting & Telemetry Bar (Zero overlap on 390px & 1440px, Zero backdrop-blur) */}
+      <div className="pointer-events-none absolute inset-x-2.5 top-2.5 z-10 flex flex-wrap items-start justify-between gap-1.5">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
+          <div
+            className="inline-flex items-center rounded-lg border p-0.5 text-[10.5px] sm:text-[11px] font-medium"
+          style={{ backgroundColor: hudBg, borderColor: hudBorder }}
+          role="group"
+          aria-label="Camera views"
+        >
+          {(
+            [
+              ['hero', locale === 'vi' ? 'Sảnh 3D' : 'Archive'],
+              ['query-dive', locale === 'vi' ? 'Chùm RRF' : 'Query Dive'],
+              ['top-manifold', locale === 'vi' ? 'Toàn cảnh' : 'Manifold'],
+              ['cutaway', locale === 'vi' ? 'Mặt cắt' : 'Cutaway'],
+            ] as const
+          ).map(([id, label]) => {
+            const active = id === 'cutaway' ? cutawayEnabled : cameraPreset === id && !cutawayEnabled;
+            return (
+              <button
+                key={id}
+                type="button"
+                data-testid={`cam-preset-${id}`}
+                onClick={() => handleSelectCamera(id)}
+                className="px-2 sm:px-2.5 py-1 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                style={{
+                  backgroundColor: active ? activeBg : 'transparent',
+                  color: active ? '#FFFFFF' : hudText,
+                }}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Daylight Gallery vs Obsidian Nocturne Toggle */}
+        <div
+          className="inline-flex items-center rounded-lg border p-0.5 text-[11px] font-medium"
+          style={{ backgroundColor: hudBg, borderColor: hudBorder }}
+          role="group"
+          aria-label="Lighting studio mode"
+        >
+          <button
+            type="button"
+            data-testid="lighting-daylight-btn"
+            onClick={() => onLightingModeChange('daylight')}
+            className="px-2.5 py-1 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+            style={{
+              backgroundColor: !isDark ? activeBg : 'transparent',
+              color: !isDark ? '#FFFFFF' : hudText,
+            }}
+          >
+            {locale === 'vi' ? 'Sáng' : 'Daylight'}
+          </button>
+          <button
+            type="button"
+            data-testid="lighting-obsidian-btn"
+            onClick={() => onLightingModeChange('obsidian')}
+            className="px-2.5 py-1 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+            style={{
+              backgroundColor: isDark ? activeBg : 'transparent',
+              color: isDark ? '#FFFFFF' : hudText,
+            }}
+          >
+            {locale === 'vi' ? 'Tối' : 'Dark'}
+          </button>
+        </div>
+      </div>
+
+      {/* Top-Right Compact Telemetry & Firewall Status Stack (Rule 3, 7 & 14!) */}
+      <div className="ml-auto flex flex-col items-end gap-1 pointer-events-none">
+        <div className="flex items-center gap-1.5">
+          <span
+            data-testid="stage-mode-pill"
+            className="hidden md:inline-flex px-2.5 py-1 rounded-md border font-mono-code text-[10px] font-semibold tracking-wide whitespace-nowrap"
+            style={{ backgroundColor: hudBg, borderColor: hudBorder, color: hudText }}
+          >
+            {statusPillLabel}
+          </span>
+          <span
+            data-testid="nebula-fps-pill"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border font-mono-code text-[10px] font-semibold tabular-nums whitespace-nowrap"
+            style={{
+              backgroundColor: isDark ? 'rgba(13, 18, 30, 0.94)' : 'rgba(15, 23, 42, 0.92)',
+              borderColor: 'rgba(16, 185, 129, 0.45)',
+              color: '#A7F3D0',
+            }}
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+            <span ref={fpsReadoutRef}>60 FPS · 1.8ms | SW</span>
+          </span>
+        </div>
+
+        <div
+          data-testid="nebula-firewall-status"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border font-mono-code text-[10px] font-bold tracking-wide whitespace-nowrap"
+          style={{
+            backgroundColor: snapshot.poisonStatus.breachDetected
+              ? 'rgba(159, 18, 57, 0.92)'
+              : snapshot.poisonStatus.quarantined
+                ? 'rgba(6, 78, 59, 0.92)'
+                : hudBg,
+            borderColor: snapshot.poisonStatus.breachDetected
+              ? '#F43F5E'
+              : snapshot.poisonStatus.quarantined
+                ? '#10B981'
+                : hudBorder,
+            color:
+              snapshot.poisonStatus.breachDetected || snapshot.poisonStatus.quarantined
+                ? '#FFFFFF'
+                : isDark
+                  ? '#6EE7B7'
+                  : '#065F46',
+          }}
+        >
+          <span>{snapshot.poisonStatus.statusBadge}</span>
+          {snapshot.poisonStatus.injected && (
+            <span className="px-1 py-0.5 rounded bg-black/30 text-[9px]">
+              RISK {snapshot.poisonStatus.riskScore.toFixed(2)}
+            </span>
+          )}
+        </div>
+      </div>
+      </div>
+
+      {/* Hover-Only Single Precision Callout Pin (Rule 7: live synced metrics, ZERO label soup!) */}
+      {hoveredNode && (
+        <div
+          data-testid="stage-hover-callout"
+          className="pointer-events-none absolute z-20 rounded-lg border px-2.5 py-2 font-mono-code text-[10px] max-w-[248px] shadow-lg"
+          style={{
+            left: Math.min(Math.max(12, hoverCoords.x + 16), 720),
+            top: Math.max(58, hoverCoords.y - 68),
+            backgroundColor: hudBg,
+            borderColor: isDark
+              ? CLUSTER_CRYSTAL_HEX[hoveredNode.cluster].obsidian
+              : CLUSTER_CRYSTAL_HEX[hoveredNode.cluster].daylight,
+            color: hudText,
+          }}
+        >
+          <div className="flex items-center justify-between gap-2 font-bold">
+            <span className="truncate">{hoveredNode.chunk.docCode}</span>
+            <span>
+              {hoveredNode.quarantined
+                ? 'QUARANTINED'
+                : hoveredNode.rank !== null
+                  ? `RANK #${hoveredNode.rank}`
+                  : `L${hoveredNode.hnswLayer} NODE`}
+            </span>
+          </div>
+          <div className="text-[10px] font-sans font-medium mt-0.5 truncate" style={{ color: hudText }}>
+            {hoveredNode.chunk.heading}
+          </div>
+          <div className="mt-1 pt-1 border-t flex items-center justify-between gap-2 text-[9.5px]" style={{ borderColor: hudBorder, color: hudMuted }}>
+            <span>BM25 {hoveredNode.bm25Score.toFixed(2)}</span>
+            <span>Cos {hoveredNode.cosineScore.toFixed(2)}</span>
+            <span>RRF {hoveredNode.rrfScore.toFixed(4)}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Bottom-Left Ultra-Clean Single-Line Architectural Legend */}
+      <div
+        className="pointer-events-none absolute bottom-3 left-3 z-10 hidden sm:flex items-center gap-3 rounded-lg border px-3 py-1.5 font-mono-code text-[10px]"
+        style={{ backgroundColor: hudBg, borderColor: hudBorder, color: hudText }}
+      >
+        {(['architecture', 'finance', 'security', 'governance'] as const).map((cid) => {
+          const swatch = isDark
+            ? CLUSTER_CRYSTAL_HEX[cid].obsidian
+            : CLUSTER_CRYSTAL_HEX[cid].daylight;
+          return (
+            <span key={cid} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <span
+                className="w-2 h-2 rounded-sm shrink-0"
+                style={{ backgroundColor: swatch }}
+              />
+              <span>{SEMANTIC_CLUSTERS[cid].shortLabel}</span>
+            </span>
+          );
+        })}
+        <span style={{ color: hudMuted }}>|</span>
+        <span className="whitespace-nowrap" style={{ color: hudMuted }}>
+          α={snapshot.alpha.toFixed(2)} · {enableReranker ? 'Cross-Enc' : 'RRF'}
+        </span>
+      </div>
+
+      {/* Bottom-Right Rule 12 Zoom + Orbit Controls (+ / - / Pause / Reset + Ctrl+Scroll hint) */}
+      <div
+        className="absolute bottom-3 right-3 z-10 inline-flex items-center gap-1 rounded-lg border p-1 font-mono-code text-[10.5px]"
+        style={{ backgroundColor: hudBg, borderColor: hudBorder, color: hudText }}
+      >
+        <button
+          type="button"
+          data-testid="stage-zoom-in-btn"
+          onClick={() => zoomCameraByFactor(0.84)}
+          className="px-2 py-0.5 rounded border cursor-pointer font-bold"
+          style={{ borderColor: hudBorder, color: hudText }}
+          aria-label="Zoom in"
+        >
+          +
+        </button>
+        <button
+          type="button"
+          data-testid="stage-zoom-out-btn"
+          onClick={() => zoomCameraByFactor(1.18)}
+          className="px-2 py-0.5 rounded border cursor-pointer font-bold"
+          style={{ borderColor: hudBorder, color: hudText }}
+          aria-label="Zoom out"
+        >
+          -
+        </button>
+        <button
+          type="button"
+          data-testid="stage-pause-btn"
+          onClick={() => {
+            setPaused((prev) => {
+              const next = !prev;
+              if (controlsRef.current) controlsRef.current.autoRotate = !next;
+              return next;
+            });
+          }}
+          className="px-2 py-0.5 rounded border cursor-pointer"
+          style={{ borderColor: hudBorder, color: hudText }}
+        >
+          {paused ? (locale === 'vi' ? 'Chạy' : 'Orbit') : (locale === 'vi' ? 'Dừng' : 'Pause')}
+        </button>
+        <button
+          type="button"
+          data-testid="nebula-reset-camera-btn"
+          onClick={() => handleSelectCamera('hero')}
+          className="px-2 py-0.5 rounded border cursor-pointer"
+          style={{ borderColor: hudBorder, color: hudText }}
+        >
+          {locale === 'vi' ? 'Đặt lại' : 'Reset'}
+        </button>
+        <span className="hidden md:inline px-1.5 text-[9.5px]" style={{ color: hudMuted }}>
+          Ctrl+Scroll
+        </span>
+      </div>
+    </section>
+  );
+};
+
+export default HnswObservatoryStage;

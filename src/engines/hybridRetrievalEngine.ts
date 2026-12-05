@@ -441,9 +441,11 @@ export function retrieveHybrid(
     : topK;
   const pool = rrfSorted.slice(0, poolSize);
   const maxRrf = pool.length > 0 ? pool[0].rrfScore : 1;
+  const maxBm25 = Math.max(1e-9, ...pool.map((p) => p.bm25Score));
 
   const enriched: RetrievedChunk[] = pool.map((cand) => {
     const normalizedRrf = maxRrf > 0 ? cand.rrfScore / maxRrf : 0;
+    const normalizedBm25 = maxBm25 > 0 ? cand.bm25Score / maxBm25 : 0;
     const termCoverage =
       uniqueStemmedQuery.length > 0
         ? cand.matchedTerms.length / uniqueStemmedQuery.length
@@ -469,11 +471,12 @@ export function retrieveHybrid(
     const rerankScore = Number(
       Math.min(
         1,
-        0.42 * normalizedRrf +
+        0.30 * normalizedRrf +
+          0.22 * normalizedBm25 +
           0.24 * termCoverage +
-          0.14 * proximityScore +
-          0.12 * phraseBoost +
-          0.08 * headingBoost
+          0.10 * (proximityScore * Math.max(0.25, termCoverage)) +
+          0.08 * phraseBoost +
+          0.06 * headingBoost
       ).toFixed(4)
     );
 

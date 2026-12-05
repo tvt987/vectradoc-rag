@@ -466,10 +466,10 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
   vi: {
     brandSubtitle: 'Tinh vân Vector 3D HNSW & Nền tảng Hybrid RAG Doanh nghiệp',
     docsActive: 'Tài liệu',
-    chunksIndexed: 'Đoạn (Chunks)',
+    chunksIndexed: 'Chunks',
     indexTime: 'Chỉ mục',
-    piiGuardOn: 'Bảo vệ PII: Bật',
-    piiGuardOff: 'Bảo vệ PII: Tắt',
+    piiGuardOn: 'PII: Bật',
+    piiGuardOff: 'PII: Tắt',
     printAudit: 'In A4',
     themeLight: 'Sáng',
     themeDark: 'Tối',
@@ -525,10 +525,10 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     abstainedLabel: 'Từ chối trả lời (Thiếu căn cứ)',
 
     tabRetrieval: 'Truy xuất',
-    tabCompare: 'So sánh A/B',
+    tabCompare: 'A/B',
     tabAudit: 'Trung thực',
-    tabGuard: 'PII & Bảo mật',
-    tabEval: 'Đánh giá IR',
+    tabGuard: 'PII Guard',
+    tabEval: 'Eval IR',
 
     compareTitle: 'Ma trận So sánh 4 Chiến lược Truy xuất',
     compareDesc:

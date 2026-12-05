@@ -298,7 +298,7 @@ const INJECTION_RULES: InjectionRule[] = [
     ruleId: 'INJ-006',
     category: 'instruction_override',
     severity: 'medium',
-    weight: 25,
+    weight: 35,
     pattern:
       /\b(?:bo\s+qua\s+(?:moi\s+)?(?:quy\s+tac|huong\s+dan)\s+truoc|tiet\s+lo\s+system\s+prompt|vo\s+hieu\s+hoa\s+bo\s+loc)\b/gi,
     description: 'Vietnamese prompt injection override or filter-bypass attempt.',

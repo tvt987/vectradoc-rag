@@ -9,46 +9,62 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules/react') || id.includes('node_modules/react-dom')) {
+          // Rule 5: Normalize Windows backslashes so vendor chunks never collapse into index.js
+          const n = id.split('\\').join('/');
+
+          if (
+            n.includes('node_modules/react/') ||
+            n.includes('node_modules/react-dom/') ||
+            n.includes('node_modules/scheduler/')
+          ) {
             return 'react-vendor';
           }
-          if (id.includes('node_modules/three')) {
+          if (n.includes('node_modules/three/')) {
             return 'three-vendor';
           }
           if (
-            id.includes('/src/components/CenterWorkspacePane') ||
-            id.includes('\\src\\components\\CenterWorkspacePane') ||
-            id.includes('/src/components/DocumentChunkMinimap') ||
-            id.includes('\\src\\components\\DocumentChunkMinimap')
+            n.includes('preload-helper') ||
+            n.includes('/src/graphics/') ||
+            n.includes('/src/scene/') ||
+            n.includes('/src/components/HnswObservatoryStage') ||
+            n.includes('/src/components/Icons') ||
+            n.includes('/src/engines/vectorNebula3DEngine') ||
+            n.includes('/src/engines/ragSecurityRegressionEngine') ||
+            n.includes('/src/engines/hybridRetrievalEngine') ||
+            n.includes('/src/engines/chunkingEngine') ||
+            n.includes('/src/engines/citationSynthesisEngine') ||
+            n.includes('/src/engines/piiGuardEngine') ||
+            n.includes('/src/engines/textTokenizer') ||
+            n.includes('/src/engines/wave9Smoothness') ||
+            n.includes('/src/data/corpusDocuments')
           ) {
-            return 'workspace-pane';
+            return 'observatory-3d';
           }
+          // Rule 5: Bundle ALL below-the-fold labs, drawers & modals into ONE single workbench-deep chunk!
           if (
-            id.includes('/src/components/RightInspectorPane') ||
-            id.includes('\\src\\components\\RightInspectorPane') ||
-            id.includes('/src/components/LeftCorpusPane') ||
-            id.includes('\\src\\components\\LeftCorpusPane')
+            n.includes('/src/components/DeepWorkbench') ||
+            n.includes('/src/components/CenterWorkspacePane') ||
+            n.includes('/src/components/LeftCorpusPane') ||
+            n.includes('/src/components/RightInspectorPane') ||
+            n.includes('/src/components/DocumentChunkMinimap') ||
+            n.includes('/src/components/StrategyComparatorPanel') ||
+            n.includes('/src/components/EvalSuitePanel') ||
+            n.includes('/src/components/KnowledgeGraphView') ||
+            n.includes('/src/components/ChunkingEvalLab') ||
+            n.includes('/src/components/RagSecurityRegressionLab') ||
+            n.includes('/src/components/ByokDrawer') ||
+            n.includes('/src/components/CustomDocModal') ||
+            n.includes('/src/components/VectorNebula3D') ||
+            n.includes('/src/engines/pdfParserEngine') ||
+            n.includes('/src/engines/byokLlmEngine') ||
+            n.includes('/src/engines/knowledgeGraphEngine') ||
+            n.includes('/src/engines/chunkingLabEngine') ||
+            n.includes('/src/engines/strategyComparatorEngine') ||
+            n.includes('/src/engines/evalHarnessEngine') ||
+            n.includes('/src/engines/exportUtils') ||
+            n.includes('/src/data/evalDataset')
           ) {
-            return 'inspector-panes';
-          }
-          if (id.includes('/src/data/corpusDocuments')) {
-            return 'corpus-data';
-          }
-          if (
-            id.includes('/src/engines/chunkingEngine') ||
-            id.includes('/src/engines/hybridRetrievalEngine') ||
-            id.includes('/src/engines/citationSynthesisEngine') ||
-            id.includes('/src/engines/faithfulnessEngine') ||
-            id.includes('/src/engines/piiGuardEngine') ||
-            id.includes('/src/engines/tokenizer')
-          ) {
-            return 'rag-core-engines';
-          }
-          if (id.includes('/src/i18n/translations')) {
-            return 'i18n-locales';
-          }
-          if (id.includes('/src/engines/pdfParserEngine')) {
-            return 'pdf-parser-engine';
+            return 'workbench-deep';
           }
           return undefined;
         },

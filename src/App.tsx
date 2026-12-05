@@ -1,21 +1,18 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  CenterWorkspacePane,
-  type ActiveHighlight,
-} from './components/CenterWorkspacePane';
 import { HeaderBar } from './components/HeaderBar';
-import { LeftCorpusPane } from './components/LeftCorpusPane';
-import {
-  RightInspectorPane,
-  type InspectorTab,
-} from './components/RightInspectorPane';
-
-const CustomDocModal = lazy(() => import('./components/CustomDocModal'));
+import { RightHeroInspector } from './components/RightHeroInspector';
+import { DocumentIcon, PlusDocIcon } from './components/Icons';
+import type { ActiveHighlight } from './components/CenterWorkspacePane';
+import type { WorkbenchSectionTab } from './components/DeepWorkbench';
 import { BUILT_IN_DOCUMENTS } from './data/corpusDocuments';
 import { chunkCorpus } from './engines/chunkingEngine';
 import { synthesizeGroundedAnswer } from './engines/citationSynthesisEngine';
 import { buildHybridIndex, retrieveHybrid } from './engines/hybridRetrievalEngine';
 import { scanAndRedactPii } from './engines/piiGuardEngine';
+import {
+  buildVectorNebulaSpace,
+  evaluateNebulaQuery,
+} from './engines/vectorNebula3DEngine';
 import { isEditableKeyboardTarget } from './engines/wave9Smoothness';
 import { TRANSLATIONS } from './i18n/translations';
 import type {
@@ -27,21 +24,36 @@ import type {
   DocumentChunk,
   EvalBenchmarkReport,
   Locale,
+  NebulaChunkNode,
   PiiFinding,
   RetrievalConfig,
   RetrievedChunk,
   ThemeMode,
 } from './types/rag';
 
-type MobilePane = 'corpus' | 'workspace' | 'inspector';
+// T=0 Hero 3D Observatory chunk (1 of <= 4 T=0 eager chunks)
+const HnswObservatoryStage = lazy(() => import('./components/HnswObservatoryStage'));
+// Single deferred workbench-deep chunk (mounted strictly AFTER initial hero paint!)
+const DeepWorkbench = lazy(() => import('./components/DeepWorkbench'));
 
 const INITIAL_HERO_QUERY =
   'SLA p99 latency 45ms Con Cung 5,000 RPS concurrency Redis Lua ROWVERSION containment';
 
+const DOC_RAIL_BADGES: Record<CorpusDocument['category'], string> = {
+  architecture: 'RFC',
+  compliance: 'PDPD',
+  security: 'SOC2',
+  finance: '10-K',
+  custom: 'DOC',
+};
+
 export function App() {
   const [locale, setLocale] = useState<Locale>('en');
-  const [theme, setTheme] = useState<ThemeMode>('dark');
-  const [mobilePane, setMobilePane] = useState<MobilePane>('workspace');
+  // Daylight Cool-Ivory & Prussian-Indigo Library-Archive default (zero dark-void monoculture!)
+  const [theme, setTheme] = useState<ThemeMode>('light');
+  const [mountDeepWorkbench, setMountDeepWorkbench] = useState<boolean>(false);
+  const [workbenchSection, setWorkbenchSection] = useState<WorkbenchSectionTab>('citations');
+  const [corpusDrawerOpen, setCorpusDrawerOpen] = useState<boolean>(false);
   const [focusReaderToken, setFocusReaderToken] = useState<number>(0);
 
   const [documents, setDocuments] = useState<CorpusDocument[]>(BUILT_IN_DOCUMENTS);
@@ -58,12 +70,18 @@ export function App() {
     enableReranker: true,
   });
 
+  // Observatory 3D State
+  const [injectPoison, setInjectPoison] = useState<boolean>(false);
+  const [showHnswLayers, setShowHnswLayers] = useState<boolean>(true);
+  const [cutawayEnabled, setCutawayEnabled] = useState<boolean>(false);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+
   // Security & PII Guard toggles
   const [redactPreIndex, setRedactPreIndex] = useState<boolean>(false);
   const [redactAnswers, setRedactAnswers] = useState<boolean>(true);
   const [blockInjections, setBlockInjections] = useState<boolean>(true);
 
-  // Ephemeral BYOK session config (strictly in React memory, never persisted)
+  // Ephemeral BYOK session config
   const [byokConfig, setByokConfig] = useState<ByokSessionConfig>({
     enabled: false,
     provider: 'gemini',
@@ -73,23 +91,35 @@ export function App() {
   const [isByokStreaming, setIsByokStreaming] = useState<boolean>(false);
   const abortControllerRef = useRef<AbortController | null>(null);
 
-  // Workspace interactive states
+  // Research turns & inspection state
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [activeTurnId, setActiveTurnId] = useState<string | null>(null);
   const [readerDocId, setReaderDocId] = useState<string | null>(null);
-  const [activeHighlight, setActiveHighlight] = useState<ActiveHighlight | null>(
-    null
-  );
-  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('retrieval');
+  const [activeHighlight, setActiveHighlight] = useState<ActiveHighlight | null>(null);
   const [evalReport, setEvalReport] = useState<EvalBenchmarkReport | null>(null);
   const [pasteModalOpen, setPasteModalOpen] = useState<boolean>(false);
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
 
   const t = TRANSLATIONS[locale];
+  const lightingMode = theme === 'dark' ? 'obsidian' : 'daylight';
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
+
+  // Rule 5: Defer workbench-deep bundle fetch until AFTER initial hero paint (<= 4 T=0 chunks!)
+  useEffect(() => {
+    let timerId = 0;
+    const rafId = requestAnimationFrame(() => {
+      timerId = window.setTimeout(() => {
+        setMountDeepWorkbench(true);
+      }, 240);
+    });
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -97,13 +127,13 @@ export function App() {
     };
   }, []);
 
-  // VIP Pro Studio Keyboard Shortcuts (1-5 center tabs, Space play/pause 3D, R reset camera, L EN/VI, ? legend, Escape)
+  // Keyboard shortcuts (Space pause/play 3D, R reset camera, L EN/VI, ? legend, Escape)
   useEffect(() => {
-    const CENTER_MODE_KEYS = ['nebula', 'split', 'graph', 'chunk-lab', 'red-team'] as const;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setShortcutsOpen(false);
         setPasteModalOpen(false);
+        setCorpusDrawerOpen(false);
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -114,17 +144,6 @@ export function App() {
         setShortcutsOpen((prev) => !prev);
         return;
       }
-
-      if (e.key >= '1' && e.key <= '5') {
-        const mode = CENTER_MODE_KEYS[Number(e.key) - 1];
-        if (mode) {
-          e.preventDefault();
-          setMobilePane('workspace');
-          window.dispatchEvent(new CustomEvent('vectradoc:center-mode', { detail: mode }));
-        }
-        return;
-      }
-
       const lower = e.key.toLowerCase();
       if (lower === 'l') {
         e.preventDefault();
@@ -148,7 +167,7 @@ export function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Scan raw active documents for PII ledger visibility
+  // Corpus PII scan & live indexing
   const corpusPiiFindings = useMemo(() => {
     const all: Array<{ docCode: string; finding: PiiFinding }> = [];
     for (const doc of documents) {
@@ -161,7 +180,6 @@ export function App() {
     return all;
   }, [documents]);
 
-  // Produce documents fed to chunker & passage reader (ensures exact offset 1:1 parity)
   const indexedDocuments = useMemo(() => {
     if (!redactPreIndex) return documents;
     return documents.map((doc) => ({
@@ -170,7 +188,6 @@ export function App() {
     }));
   }, [documents, redactPreIndex]);
 
-  // Live deterministic chunking + Hybrid BM25 + Cosine Vector index build
   const { chunks, hybridIndex, totalIndexMs } = useMemo(() => {
     const chunked = chunkCorpus(indexedDocuments, chunkingConfig);
     const index = buildHybridIndex(chunked.chunks);
@@ -181,7 +198,7 @@ export function App() {
     };
   }, [indexedDocuments, chunkingConfig]);
 
-  // Seed initial live query turn once on mount so Frame 1 displays live 3D beams + live Right Inspector telemetry
+  // Seed initial live query turn once on mount
   const seededInitialTurnRef = useRef(false);
   useEffect(() => {
     if (seededInitialTurnRef.current || hybridIndex.totalDocs === 0) return;
@@ -219,13 +236,12 @@ export function App() {
     }
   }, [hybridIndex, retrievalConfig, redactAnswers, blockInjections]);
 
-  // Live re-evaluate active extractive turn when alpha, reranker, chunking, or guard settings change
+  // Live re-evaluate active extractive turn on parameter changes
   useEffect(() => {
     if (!activeTurnId) return;
     setTurns((prev) =>
       prev.map((turn) => {
-        if (turn.id !== activeTurnId) return turn;
-        if (turn.isStreaming) return turn;
+        if (turn.id !== activeTurnId || turn.isStreaming) return turn;
         const retrieval = retrieveHybrid(hybridIndex, turn.query, retrievalConfig);
         if (turn.synthesisMode && turn.synthesisMode !== 'extractive') {
           return { ...turn, retrieval };
@@ -235,19 +251,47 @@ export function App() {
           blockPromptInjection: blockInjections,
         });
         return { ...turn, retrieval, answer };
-      })
+      }),
     );
-  }, [
-    hybridIndex,
-    retrievalConfig,
-    redactAnswers,
-    blockInjections,
-    activeTurnId,
-  ]);
+  }, [hybridIndex, retrievalConfig, redactAnswers, blockInjections, activeTurnId]);
 
   const activeTurn = useMemo(
     () => turns.find((turn) => turn.id === activeTurnId) ?? turns[turns.length - 1] ?? null,
-    [turns, activeTurnId]
+    [turns, activeTurnId],
+  );
+
+  // Deterministic 3D HNSW Semantic Manifold Snapshot
+  const baseSpace = useMemo(
+    () => buildVectorNebulaSpace(indexedDocuments, chunks, hybridIndex),
+    [indexedDocuments, chunks, hybridIndex],
+  );
+
+  const observatorySnapshot = useMemo(
+    () =>
+      evaluateNebulaQuery(baseSpace, hybridIndex, activeTurn?.query ?? INITIAL_HERO_QUERY, {
+        alpha: retrievalConfig.alpha,
+        topK: retrievalConfig.topK,
+        rrfK: retrievalConfig.rrfK,
+        enableReranker: retrievalConfig.enableReranker,
+        injectPoison,
+        redTeamShieldStrict: blockInjections,
+      }),
+    [
+      baseSpace,
+      hybridIndex,
+      activeTurn?.query,
+      retrievalConfig.alpha,
+      retrievalConfig.topK,
+      retrievalConfig.rrfK,
+      retrievalConfig.enableReranker,
+      injectPoison,
+      blockInjections,
+    ],
+  );
+
+  const selectedNode: NebulaChunkNode | null = useMemo(
+    () => observatorySnapshot.nodes.find((n) => n.id === selectedNodeId) ?? null,
+    [observatorySnapshot.nodes, selectedNodeId],
   );
 
   const handleStopByokStreaming = () => {
@@ -262,41 +306,20 @@ export function App() {
       enablePiiGuard: redactAnswers,
       blockPromptInjection: blockInjections,
     });
-
-    const useLiveByok =
-      byokConfig.enabled &&
-      byokConfig.apiKey.trim().length > 0 &&
-      !extractiveAnswer.injectionBlocked &&
-      !extractiveAnswer.audit.abstained &&
-      retrieval.results.length > 0;
-
     const turnId = `turn-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-
-    const newTurn: ChatTurn = {
-      id: turnId,
-      timestamp: new Date().toISOString(),
-      query,
-      retrieval,
-      answer: useLiveByok
-        ? {
-            ...extractiveAnswer,
-            segments: [],
-            plainText: 'Streaming grounded response...',
-          }
-        : extractiveAnswer,
-      synthesisMode: useLiveByok
-        ? byokConfig.provider === 'gemini'
-          ? 'byok-gemini'
-          : 'byok-openai'
-        : 'extractive',
-      byokModel: useLiveByok ? byokConfig.model : undefined,
-      isStreaming: useLiveByok,
-    };
-
-    setTurns((prev) => [...prev, newTurn]);
+    setTurns((prev) => [
+      ...prev,
+      {
+        id: turnId,
+        timestamp: new Date().toISOString(),
+        query,
+        retrieval,
+        answer: extractiveAnswer,
+        synthesisMode: 'extractive',
+        isStreaming: false,
+      },
+    ]);
     setActiveTurnId(turnId);
-
-    // Auto-highlight citation [1] if available for seamless research inspection
     if (extractiveAnswer.citations.length > 0) {
       const first = extractiveAnswer.citations[0];
       setReaderDocId(first.docId);
@@ -310,77 +333,15 @@ export function App() {
         heading: first.heading,
       });
     }
+  };
 
-    if (useLiveByok) {
-      abortControllerRef.current?.abort();
-      const controller = new AbortController();
-      abortControllerRef.current = controller;
-      setIsByokStreaming(true);
-
-      void (async () => {
-        try {
-          const { streamByokGroundedAnswer } = await import(
-            './engines/byokLlmEngine'
-          );
-          const streamedAnswer = await streamByokGroundedAnswer({
-            provider: byokConfig.provider,
-            apiKey: byokConfig.apiKey,
-            model: byokConfig.model,
-            query,
-            retrievedChunks: retrieval.results,
-            enablePiiGuard: redactAnswers,
-            signal: controller.signal,
-            onToken: (partial) => {
-              setTurns((prev) =>
-                prev.map((item) =>
-                  item.id === turnId
-                    ? {
-                        ...item,
-                        answer: {
-                          ...item.answer,
-                          plainText: partial,
-                        },
-                      }
-                    : item
-                )
-              );
-            },
-          });
-
-          setTurns((prev) =>
-            prev.map((item) =>
-              item.id === turnId
-                ? {
-                    ...item,
-                    answer: streamedAnswer,
-                    isStreaming: false,
-                  }
-                : item
-            )
-          );
-        } catch (err) {
-          const msg =
-            err instanceof Error ? err.message : 'BYOK streaming error';
-          setTurns((prev) =>
-            prev.map((item) =>
-              item.id === turnId
-                ? {
-                    ...item,
-                    answer: extractiveAnswer,
-                    synthesisMode: 'extractive',
-                    isStreaming: false,
-                    byokError: msg,
-                  }
-                : item
-            )
-          );
-        } finally {
-          setIsByokStreaming(false);
-          if (abortControllerRef.current === controller) {
-            abortControllerRef.current = null;
-          }
-        }
-      })();
+  const scrollToWorkbenchSection = (section?: WorkbenchSectionTab) => {
+    setMountDeepWorkbench(true);
+    if (section) setWorkbenchSection(section);
+    // Rule 12: smooth scroll ONLY inside explicit user navigation click handlers
+    const target = document.getElementById('deep-workbench');
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
 
@@ -420,19 +381,19 @@ export function App() {
       heading: item.chunk.heading,
     });
     setFocusReaderToken((n) => n + 1);
-    setMobilePane('workspace');
+    scrollToWorkbenchSection('citations');
   };
 
   const handleInspectSpan = (highlight: ActiveHighlight) => {
     setReaderDocId(highlight.docId);
     setActiveHighlight(highlight);
     setFocusReaderToken((n) => n + 1);
-    setMobilePane('workspace');
+    setWorkbenchSection('citations');
   };
 
   const handleToggleDocument = (docId: string) => {
     setDocuments((prev) =>
-      prev.map((d) => (d.id === docId ? { ...d, enabled: !d.enabled } : d))
+      prev.map((d) => (d.id === docId ? { ...d, enabled: !d.enabled } : d)),
     );
   };
 
@@ -448,16 +409,12 @@ export function App() {
     setDocuments((prev) => [doc, ...prev]);
     setReaderDocId(doc.id);
     setActiveHighlight(null);
-    setMobilePane('workspace');
   };
 
   const handleSelectReadDocument = (docId: string) => {
     setReaderDocId(docId);
-    if (activeHighlight?.docId !== docId) {
-      setActiveHighlight(null);
-    }
+    if (activeHighlight?.docId !== docId) setActiveHighlight(null);
     setFocusReaderToken((n) => n + 1);
-    setMobilePane('workspace');
   };
 
   const handleRunEvalBenchmark = async () => {
@@ -469,7 +426,7 @@ export function App() {
       hybridIndex,
       EVAL_DATASET_12,
       chunkingConfig,
-      retrievalConfig
+      retrievalConfig,
     );
     setEvalReport(report);
   };
@@ -478,13 +435,13 @@ export function App() {
 
   return (
     <div
-      className="h-screen w-full flex flex-col overflow-hidden"
+      className="min-h-screen w-full flex flex-col"
       style={{
         backgroundColor: 'var(--bg-paper)',
         color: 'var(--ink-primary)',
       }}
     >
-      {/* Top Editorial Masthead */}
+      {/* Top Compact Masthead (48px <= 52px) */}
       <HeaderBar
         t={t}
         locale={locale}
@@ -501,89 +458,163 @@ export function App() {
         onToggleShortcuts={() => setShortcutsOpen((prev) => !prev)}
       />
 
-      {/* Mobile 3-Pane Navigation Bar (< lg) */}
-      <div
-        className="no-print lg:hidden shrink-0 grid grid-cols-3 border-b text-xs font-semibold"
-        style={{
-          backgroundColor: 'var(--bg-sidebar)',
-          borderColor: 'var(--border-hairline)',
-        }}
-      >
-        {(
-          [
-            ['corpus', t.mobileTabCorpus],
-            ['workspace', t.mobileTabWorkspace],
-            ['inspector', t.mobileTabInspector],
-          ] as const
-        ).map(([pane, label]) => (
+      {/* Primary Hero Band: 44px Collapsed Doc-Rail | >= 74% Unobstructed 3D Observatory | <= 316px Right RRF Studio */}
+      <div className="w-full grid grid-cols-1 lg:grid-cols-[44px_minmax(0,1fr)_316px] lg:h-[calc(100vh-48px)] lg:min-h-[640px] lg:max-h-[920px]">
+        {/* Squad 11F Section 0: 44px Vertical Collapsed Left Doc-Rail (1-click expand!) */}
+        <nav
+          aria-label={locale === 'vi' ? 'Thanh Tài liệu Thu gọn' : 'Collapsed Corpus Rail'}
+          className="no-print hidden lg:flex flex-col items-center py-2.5 gap-2 border-r shrink-0"
+          style={{
+            backgroundColor: 'var(--bg-sidebar)',
+            borderColor: 'var(--border-hairline)',
+          }}
+        >
           <button
-            key={pane}
             type="button"
-            data-testid={`mobile-pane-${pane}`}
-            onClick={() => setMobilePane(pane)}
-            className="py-2.5 text-center border-b-2 transition-colors cursor-pointer"
+            data-testid="expand-corpus-rail-btn"
+            onClick={() => {
+              setMountDeepWorkbench(true);
+              setCorpusDrawerOpen(true);
+            }}
+            title={locale === 'vi' ? 'Mở Kho Tài Liệu' : 'Expand Document Corpus'}
+            aria-label={locale === 'vi' ? 'Mở Kho Tài Liệu' : 'Expand Document Corpus'}
+            className="w-8 h-8 rounded-md border flex items-center justify-center cursor-pointer transition-colors"
             style={{
-              borderBottomColor:
-                mobilePane === pane ? 'var(--accent-burgundy)' : 'transparent',
-              color:
-                mobilePane === pane
-                  ? 'var(--accent-burgundy)'
-                  : 'var(--ink-muted)',
-              backgroundColor:
-                mobilePane === pane ? 'var(--bg-sheet)' : 'transparent',
+              backgroundColor: 'var(--bg-sheet)',
+              borderColor: 'var(--border-strong)',
+              color: 'var(--accent-burgundy)',
             }}
           >
-            {label}
+            <DocumentIcon className="w-4 h-4" />
           </button>
-        ))}
-      </div>
 
-      {/* Main 3-Pane Desktop Research Split / Responsive Mobile Single Pane */}
-      <div className="flex-1 min-h-0 w-full grid grid-cols-1 lg:grid-cols-[255px_minmax(0,1fr)_350px] overflow-hidden">
-        {/* Left Pane: Document Corpus & Chunking Settings */}
-        <div
-          className={`${
-            mobilePane === 'corpus' ? 'flex' : 'hidden'
-          } lg:flex flex-col min-h-0 min-w-0 overflow-hidden`}
-        >
-          <LeftCorpusPane
-            t={t}
-            documents={documents}
-            chunks={chunks}
-            chunkingConfig={chunkingConfig}
-            indexLatencyMs={totalIndexMs}
-            corpusPiiTotal={corpusPiiFindings.length}
-            selectedReaderDocId={readerDocId}
-            onToggleDocument={handleToggleDocument}
-            onDeleteDocument={handleDeleteDocument}
-            onSelectReadDocument={handleSelectReadDocument}
-            onUploadDocument={handleIngestDocument}
-            onOpenPasteModal={() => setPasteModalOpen(true)}
-            onChunkingChange={setChunkingConfig}
-          />
+          <div className="w-5 h-px" style={{ backgroundColor: 'var(--border-strong)' }} />
+
+          {documents.slice(0, 5).map((doc) => (
+            <button
+              key={doc.id}
+              type="button"
+              onClick={() => {
+                setMountDeepWorkbench(true);
+                handleSelectReadDocument(doc.id);
+                setCorpusDrawerOpen(true);
+              }}
+              title={doc.title}
+              className="w-8 h-8 rounded-md border font-mono-code text-[8.5px] font-bold flex items-center justify-center cursor-pointer"
+              style={{
+                backgroundColor: doc.enabled ? 'var(--bg-sheet)' : 'transparent',
+                borderColor:
+                  readerDocId === doc.id
+                    ? 'var(--accent-burgundy)'
+                    : 'var(--border-hairline)',
+                color: doc.enabled ? 'var(--ink-primary)' : 'var(--ink-muted)',
+              }}
+            >
+              {DOC_RAIL_BADGES[doc.category]}
+            </button>
+          ))}
+
+          <button
+            type="button"
+            data-testid="rail-add-doc-btn"
+            onClick={() => {
+              setMountDeepWorkbench(true);
+              setPasteModalOpen(true);
+            }}
+            title={t.pasteText}
+            aria-label={t.pasteText}
+            className="mt-auto w-8 h-8 rounded-md flex items-center justify-center text-white cursor-pointer"
+            style={{ backgroundColor: 'var(--accent-burgundy)' }}
+          >
+            <PlusDocIcon className="w-4 h-4" />
+          </button>
+        </nav>
+
+        {/* Center Hero 3D Observatory Canvas (>= 75% width × >= 640px desktop!) */}
+        <div className="min-w-0 h-[460px] sm:h-[580px] lg:h-full">
+          <Suspense
+            fallback={
+              <div
+                className="w-full h-full flex items-center justify-center font-mono-code text-xs"
+                style={{ backgroundColor: 'var(--bg-paper)', color: 'var(--ink-muted)' }}
+              >
+                Initializing 3D Library-Archive HNSW Observatory...
+              </div>
+            }
+          >
+            <HnswObservatoryStage
+              locale={locale}
+              snapshot={observatorySnapshot}
+              lightingMode={lightingMode}
+              onLightingModeChange={(mode) => setTheme(mode === 'obsidian' ? 'dark' : 'light')}
+              cutawayEnabled={cutawayEnabled}
+              onToggleCutaway={() => setCutawayEnabled((v) => !v)}
+              showHnswLayers={showHnswLayers}
+              enableReranker={retrievalConfig.enableReranker}
+              selectedNodeId={selectedNodeId}
+              onSelectNode={(node) => setSelectedNodeId(node ? node.id : null)}
+            />
+          </Suspense>
         </div>
 
-        {/* Center Pane: Grounded Q&A Chat + Verbatim Citation Passage Reader + Chunk Minimap */}
-        <div
-          className={`${
-            mobilePane === 'workspace' ? 'flex' : 'hidden'
-          } lg:flex flex-col min-h-0 min-w-0 overflow-hidden`}
-        >
-          <CenterWorkspacePane
-            t={t}
+        {/* Right Hero Retrieval & RRF Inspector (<= 316px) */}
+        <div className="min-w-0 lg:h-full lg:overflow-hidden">
+          <RightHeroInspector
             locale={locale}
-            turns={turns}
-            activeTurnId={activeTurn?.id ?? null}
+            snapshot={observatorySnapshot}
+            activeTurn={activeTurn}
             retrievalConfig={retrievalConfig}
             onRetrievalConfigChange={setRetrievalConfig}
-            hybridIndex={hybridIndex}
-            blockInjections={blockInjections}
-            onToggleBlockInjections={() => setBlockInjections((v) => !v)}
-            focusReaderToken={focusReaderToken}
+            injectPoison={injectPoison}
+            onToggleInjectPoison={() => setInjectPoison((v) => !v)}
+            redTeamShieldStrict={blockInjections}
+            onToggleRedTeamShield={() => setBlockInjections((v) => !v)}
+            showHnswLayers={showHnswLayers}
+            onToggleHnswLayers={() => setShowHnswLayers((v) => !v)}
+            cutawayEnabled={cutawayEnabled}
+            onToggleCutaway={() => setCutawayEnabled((v) => !v)}
+            selectedNode={selectedNode}
+            onSelectNode={(node) => setSelectedNodeId(node ? node.id : null)}
+            onSubmitQuery={handleSubmitQuery}
+            onInspectRetrievedChunk={handleInspectRetrievedChunk}
+            onJumpToWorkbench={() => scrollToWorkbenchSection('citations')}
+          />
+        </div>
+      </div>
+
+      {/* Below-the-Fold Deferred Coupled RAG Workbench (ONE single workbench-deep chunk!) */}
+      {mountDeepWorkbench ? (
+        <Suspense
+          fallback={
+            <section
+              id="deep-workbench"
+              className="min-h-[680px] border-t flex items-center justify-center font-mono-code text-xs"
+              style={{ borderColor: 'var(--border-hairline)', color: 'var(--ink-muted)' }}
+            >
+              Loading Coupled Hybrid-RAG Workbench...
+            </section>
+          }
+        >
+          <DeepWorkbench
+            t={t}
+            locale={locale}
+            activeSection={workbenchSection}
+            onSectionChange={setWorkbenchSection}
+            documents={documents}
             indexedDocuments={indexedDocuments}
             chunks={chunks}
-            activeHighlight={activeHighlight}
+            hybridIndex={hybridIndex}
+            chunkingConfig={chunkingConfig}
+            onChunkingChange={setChunkingConfig}
+            retrievalConfig={retrievalConfig}
+            onRetrievalConfigChange={setRetrievalConfig}
+            totalIndexMs={totalIndexMs}
+            turns={turns}
+            activeTurn={activeTurn}
+            activeTurnId={activeTurn?.id ?? null}
             readerDocId={readerDocId}
+            activeHighlight={activeHighlight}
+            focusReaderToken={focusReaderToken}
             byokConfig={byokConfig}
             isByokStreaming={isByokStreaming}
             onByokConfigChange={setByokConfig}
@@ -593,6 +624,7 @@ export function App() {
             onClickCitation={handleClickCitation}
             onJumpToChunk={handleJumpToChunk}
             onInspectSpan={handleInspectSpan}
+            onInspectRetrievedChunk={handleInspectRetrievedChunk}
             onCloseReader={() => setReaderDocId(null)}
             onClearChat={() => {
               handleStopByokStreaming();
@@ -600,24 +632,10 @@ export function App() {
               setActiveTurnId(null);
               setActiveHighlight(null);
             }}
-          />
-        </div>
-
-        {/* Right Pane: Retrieval, 4-Way A/B Matrix, Faithfulness Audit, PII Guard & IR Eval Suite */}
-        <div
-          className={`${
-            mobilePane === 'inspector' ? 'flex' : 'hidden'
-          } lg:flex flex-col min-h-0 min-w-0 overflow-hidden`}
-        >
-          <RightInspectorPane
-            t={t}
-            activeTab={inspectorTab}
-            onTabChange={setInspectorTab}
-            activeTurn={activeTurn}
-            hybridIndex={hybridIndex}
-            retrievalConfig={retrievalConfig}
-            onRetrievalConfigChange={setRetrievalConfig}
-            onInspectRetrievedChunk={handleInspectRetrievedChunk}
+            onToggleDocument={handleToggleDocument}
+            onDeleteDocument={handleDeleteDocument}
+            onSelectReadDocument={handleSelectReadDocument}
+            onUploadDocument={handleIngestDocument}
             redactPreIndex={redactPreIndex}
             onToggleRedactPreIndex={() => setRedactPreIndex((v) => !v)}
             redactAnswers={redactAnswers}
@@ -629,16 +647,28 @@ export function App() {
             onRunEvalBenchmark={() => {
               void handleRunEvalBenchmark();
             }}
+            corpusDrawerOpen={corpusDrawerOpen}
+            onCloseCorpusDrawer={() => setCorpusDrawerOpen(false)}
+            pasteModalOpen={pasteModalOpen}
+            onOpenPasteModal={() => setPasteModalOpen(true)}
+            onClosePasteModal={() => setPasteModalOpen(false)}
+            onPrintAudit={() => window.print()}
           />
-        </div>
-      </div>
+        </Suspense>
+      ) : (
+        <section
+          id="deep-workbench"
+          className="min-h-[680px] border-t"
+          style={{ borderColor: 'var(--border-hairline)', backgroundColor: 'var(--bg-paper)' }}
+        />
+      )}
 
-      {/* Studio Keyboard Shortcuts Legend Popover (?) */}
+      {/* Shortcuts Popover (?) */}
       {shortcutsOpen && (
         <div
           data-testid="shortcuts-legend-panel"
           role="dialog"
-          aria-label={locale === 'vi' ? 'Bảng phím tắt Studio' : 'Studio Keyboard Shortcuts'}
+          aria-label={locale === 'vi' ? 'Phím tắt Studio' : 'Studio Keyboard Shortcuts'}
           className="no-print fixed bottom-4 right-4 z-50 w-72 max-w-[calc(100vw-2rem)] rounded-xl border p-3.5 shadow-2xl"
           style={{
             backgroundColor: 'var(--bg-sheet)',
@@ -654,28 +684,24 @@ export function App() {
               className="font-mono-code text-[10.5px] font-semibold uppercase tracking-wider"
               style={{ color: 'var(--accent-burgundy)' }}
             >
-              {locale === 'vi' ? 'Phím Tắt Nghiên Cứu' : 'Research Studio Shortcuts'}
+              {locale === 'vi' ? 'Phím Tắt Studio' : 'Observatory Shortcuts'}
             </span>
             <button
               type="button"
               onClick={() => setShortcutsOpen(false)}
               className="rounded border px-1.5 py-0.5 font-mono-code text-[10px] font-semibold cursor-pointer"
-              style={{
-                borderColor: 'var(--border-hairline)',
-                color: 'var(--ink-muted)',
-              }}
-              aria-label="Close shortcuts"
+              style={{ borderColor: 'var(--border-hairline)', color: 'var(--ink-muted)' }}
             >
               ESC
             </button>
           </div>
           <div className="space-y-1.5 font-mono-code text-[11px]">
             {[
-              { k: '1-5', d: locale === 'vi' ? 'Chuyển tab 3D / Q&A / Graph / Chunk / Red-Team' : 'Switch 3D / Split / Graph / Chunk / Red-Team' },
-              { k: 'Space', d: locale === 'vi' ? 'Chạy / Tạm dừng xoay 3D Nebula' : 'Play / Pause 3D Nebula orbit' },
-              { k: 'R', d: locale === 'vi' ? 'Đặt lại góc máy 3D Nebula' : 'Reset 3D Nebula camera' },
-              { k: 'L', d: locale === 'vi' ? 'Đổi ngôn ngữ EN / VI' : 'Toggle EN / VI language' },
-              { k: '?', d: locale === 'vi' ? 'Hiện / Ẩn bảng phím tắt' : 'Toggle shortcuts legend' },
+              { k: 'Space', d: locale === 'vi' ? 'Tạm dừng / Xoay 3D' : 'Pause / Orbit 3D' },
+              { k: 'R', d: locale === 'vi' ? 'Đặt lại góc máy' : 'Reset 3D camera' },
+              { k: 'Ctrl+Wheel', d: locale === 'vi' ? 'Thu phóng 3D' : 'Zoom 3D stage' },
+              { k: 'L', d: locale === 'vi' ? 'Đổi ngôn ngữ EN / VI' : 'Toggle EN / VI' },
+              { k: '?', d: locale === 'vi' ? 'Bảng phím tắt' : 'Toggle shortcuts' },
             ].map((row) => (
               <div key={row.k} className="flex items-center justify-between gap-2">
                 <span style={{ color: 'var(--ink-secondary)' }}>{row.d}</span>
@@ -693,18 +719,6 @@ export function App() {
             ))}
           </div>
         </div>
-      )}
-
-      {/* Lazy-Loaded Paste Custom Document Modal */}
-      {pasteModalOpen && (
-        <Suspense fallback={null}>
-          <CustomDocModal
-            t={t}
-            open={pasteModalOpen}
-            onClose={() => setPasteModalOpen(false)}
-            onIngest={handleIngestDocument}
-          />
-        </Suspense>
       )}
     </div>
   );

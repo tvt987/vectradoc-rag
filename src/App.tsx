@@ -49,8 +49,8 @@ const DOC_RAIL_BADGES: Record<CorpusDocument['category'], string> = {
 
 export function App() {
   const [locale, setLocale] = useState<Locale>('en');
-  // Daylight Cool-Ivory & Prussian-Indigo Library-Archive default (zero dark-void monoculture!)
-  const [theme, setTheme] = useState<ThemeMode>('light');
+  // DARK #4: Espresso-Obsidian, Burnished Terracotta & Warm Ivory-Gold default (squad_11f.md Sec 2/3.6)
+  const [theme, setTheme] = useState<ThemeMode>('dark');
   const [mountDeepWorkbench, setMountDeepWorkbench] = useState<boolean>(false);
   const [workbenchSection, setWorkbenchSection] = useState<WorkbenchSectionTab>('citations');
   const [corpusDrawerOpen, setCorpusDrawerOpen] = useState<boolean>(false);

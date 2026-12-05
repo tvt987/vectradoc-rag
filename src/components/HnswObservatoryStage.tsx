@@ -93,16 +93,23 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
     const spec = OBSERVATORY_CAMERA_PRESETS[preset];
     if (!cam || !ctrl) return;
 
-    flightRef.current = {
-      active: true,
-      startMs: performance.now(),
-      durationMs: 520,
-      fromPos: cam.position.clone(),
-      toPos: new THREE.Vector3(spec.position[0], spec.position[1], spec.position[2]),
-      fromTarget: ctrl.target.clone(),
-      toTarget: new THREE.Vector3(spec.target[0], spec.target[1], spec.target[2]),
-    };
     ctrl.autoRotate = preset === 'hero' && !pausedRef.current;
+    if (runtimeRef.current?.renderTier === 'balanced-swiftshader') {
+      flightRef.current.active = false;
+      cam.position.set(spec.position[0], spec.position[1], spec.position[2]);
+      ctrl.target.set(spec.target[0], spec.target[1], spec.target[2]);
+      ctrl.update();
+    } else {
+      flightRef.current = {
+        active: true,
+        startMs: performance.now(),
+        durationMs: 380,
+        fromPos: cam.position.clone(),
+        toPos: new THREE.Vector3(spec.position[0], spec.position[1], spec.position[2]),
+        fromTarget: ctrl.target.clone(),
+        toTarget: new THREE.Vector3(spec.target[0], spec.target[1], spec.target[2]),
+      };
+    }
     runtimeRef.current?.requestImmediateRender();
   }, []);
 
@@ -301,10 +308,10 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
     canvas.addEventListener('pointermove', onPointerMove);
     canvas.addEventListener('pointerleave', onPointerLeave);
 
-    // Sync initial state immediately before frame 1
+    // Sync initial state immediately before frame 1 (DARK #4 Espresso-Obsidian default!)
     controller.syncState({
       snapshot: snapshotRef.current,
-      lightingMode: 'daylight',
+      lightingMode: 'obsidian',
       cutawayEnabled: false,
       showHnswLayers: true,
       enableReranker: true,
@@ -341,6 +348,13 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
     };
   }, []);
 
+  const prevCutawayRef = useRef<boolean>(cutawayEnabled);
+  useEffect(() => {
+    if (prevCutawayRef.current === cutawayEnabled) return;
+    prevCutawayRef.current = cutawayEnabled;
+    flyToPreset(cutawayEnabled ? 'cutaway' : 'hero');
+  }, [cutawayEnabled, flyToPreset]);
+
   // Sync live state changes cleanly to the persistent 3D scene (dirty-checked!)
   useEffect(() => {
     const controller = controllerRef.current;
@@ -365,11 +379,11 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
   );
 
   const isDark = lightingMode === 'obsidian';
-  const hudBg = isDark ? 'rgba(13, 18, 30, 0.90)' : 'rgba(250, 251, 254, 0.92)';
-  const hudBorder = isDark ? 'rgba(148, 163, 184, 0.24)' : 'rgba(30, 41, 59, 0.16)';
-  const hudText = isDark ? '#F1F5F9' : '#0F172A';
-  const hudMuted = isDark ? '#94A3B8' : '#475569';
-  const activeBg = isDark ? '#1D4ED8' : '#1E3A8A';
+  const hudBg = isDark ? 'rgba(22, 17, 14, 0.92)' : 'rgba(250, 251, 254, 0.92)';
+  const hudBorder = isDark ? 'rgba(226, 179, 84, 0.30)' : 'rgba(30, 41, 59, 0.16)';
+  const hudText = isDark ? '#F5EFE6' : '#0F172A';
+  const hudMuted = isDark ? '#BCA995' : '#475569';
+  const activeBg = isDark ? '#C85A32' : '#1E3A8A';
 
   const statusPillLabel = `${isDark ? (locale === 'vi' ? 'ĐÊM OBSIDIAN' : 'OBSIDIAN') : (locale === 'vi' ? 'SÁNG GALLERY' : 'DAYLIGHT')} · ${
     cutawayEnabled
@@ -398,7 +412,7 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
       data-testid="vector-nebula-3d-stage"
       className="relative w-full h-full min-h-[440px] lg:min-h-[580px] overflow-hidden select-none"
       style={{
-        backgroundColor: isDark ? '#0C111D' : '#EAEFF6',
+        backgroundColor: isDark ? '#140F0C' : '#EAEFF6',
         color: hudText,
       }}
     >
@@ -468,7 +482,7 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
               color: !isDark ? '#FFFFFF' : hudText,
             }}
           >
-            {locale === 'vi' ? 'Sáng' : 'Daylight'}
+            {locale === 'vi' ? 'Sáng' : 'Light Mode'}
           </button>
           <button
             type="button"
@@ -480,7 +494,7 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
               color: isDark ? '#FFFFFF' : hudText,
             }}
           >
-            {locale === 'vi' ? 'Tối' : 'Dark'}
+            {locale === 'vi' ? 'Tối' : 'Espresso'}
           </button>
         </div>
       </div>

@@ -31,18 +31,18 @@ export interface ObservatoryCameraTarget {
 }
 
 export const OBSERVATORY_CAMERA_PRESETS: Readonly<Record<ObservatoryCameraPreset, ObservatoryCameraTarget>> = {
-  hero: { position: [0.4, 3.6, 11.4], target: [0.0, 0.05, 0.0] },
+  hero: { position: [0.4, 3.55, 11.2], target: [0.0, 0.05, 0.0] },
   'query-dive': { position: [3.2, 2.9, 5.9], target: [0.0, 0.85, 0.2] },
   'top-manifold': { position: [0.1, 10.6, 4.4], target: [0.0, -0.3, 0.0] },
-  cutaway: { position: [4.6, 2.35, 5.2], target: [0.0, -1.75, 0.0] },
+  cutaway: { position: [0.45, 0.92, 4.85], target: [0.0, -2.18, 0.0] },
 };
 
-// High-contrast archival jewel colors readable in BOTH sunlit ivory gallery & obsidian nocturne
+// High-contrast archival jewel colors readable in BOTH Espresso-Obsidian DARK #4 & Daylight Gallery
 export const CLUSTER_CRYSTAL_HEX: Readonly<Record<SemanticClusterId, { daylight: string; obsidian: string }>> = {
-  architecture: { daylight: '#1d4ed8', obsidian: '#38bdf8' },
-  finance: { daylight: '#b45309', obsidian: '#f59e0b' },
+  architecture: { daylight: '#1d4ed8', obsidian: '#e6b44c' },
+  finance: { daylight: '#b45309', obsidian: '#de6b35' },
   security: { daylight: '#047857', obsidian: '#34d399' },
-  governance: { daylight: '#6d28d9', obsidian: '#a78bfa' },
+  governance: { daylight: '#6d28d9', obsidian: '#c084fc' },
   adversarial: { daylight: '#be123c', obsidian: '#f43f5e' },
 };
 
@@ -116,9 +116,9 @@ export function buildArchiveObservatory(
 ): ArchiveObservatoryController {
   const scene = new THREE.Scene();
   const daylightBg = new THREE.Color('#eaeff6');
-  const obsidianBg = new THREE.Color('#0c111d');
-  scene.background = daylightBg.clone();
-  const fog = new THREE.FogExp2('#eaeff6', 0.0155);
+  const obsidianBg = new THREE.Color('#140f0c');
+  scene.background = obsidianBg.clone();
+  const fog = new THREE.FogExp2('#140f0c', 0.019);
   scene.fog = fog;
 
   // 1. Pre-baked Dual Studio PMREM IBL (Clinical Daylight + Obsidian Nocturne)
@@ -126,7 +126,7 @@ export function buildArchiveObservatory(
   const obsidianPmrem = new ObsidianLabPMREM(renderer);
   registry.track(daylightPmrem);
   registry.track(obsidianPmrem);
-  daylightPmrem.applyToScene(scene, 0.96);
+  obsidianPmrem.applyToScene(scene, 1.0);
 
   // 2. Six Distinct Procedural PBR Texture Stacks (>= 22 unique PBR textures bound to visible meshes!)
   // Rule 2: normalStrength <= 0.62 & normalScale <= 0.26 across all stone/timber/metal materials
@@ -435,35 +435,47 @@ export function buildArchiveObservatory(
   const plinthGroup = new THREE.Group();
   scene.add(plinthGroup);
 
-  const lowerPlinthGeo = registry.track(new THREE.CylinderGeometry(4.35, 4.65, 0.42, 8));
-  applyWorldBoxUVs(lowerPlinthGeo, 0.42);
+  // Lathed Brushed-Slate & Brass Stepped Architectural Console Pedestal (continuous LatheGeometry — Rule 1!)
+  const consoleProfile = [
+    new THREE.Vector2(4.78, -0.26),
+    new THREE.Vector2(4.72, -0.14),
+    new THREE.Vector2(4.56, -0.10),
+    new THREE.Vector2(4.50, 0.02),
+    new THREE.Vector2(4.36, 0.06),
+    new THREE.Vector2(4.32, 0.16),
+    new THREE.Vector2(4.18, 0.22),
+    new THREE.Vector2(3.85, 0.22),
+    new THREE.Vector2(3.75, 0.12),
+    new THREE.Vector2(0.01, 0.12),
+  ];
+  const lowerPlinthGeo = registry.track(new THREE.LatheGeometry(consoleProfile, 48));
   const lowerPlinth = new THREE.Mesh(lowerPlinthGeo, travertineWallMat);
-  lowerPlinth.position.y = -2.89;
+  lowerPlinth.position.y = -2.86;
   lowerPlinth.receiveShadow = true;
   lowerPlinth.castShadow = true;
   plinthGroup.add(lowerPlinth);
 
-  // SectionCutawayGLSL Archival Grounding Vault Shroud (slices open in Cutaway mode with gold rim!)
+  // SectionCutawayGLSL Archival Grounding Vault Shroud (slices deeply open in Cutaway mode with molten-gold rim!)
   const sectionController = new SectionPlaneController(8.0);
   const cutawayDrumMat = registry.track(
     createSectionCutawayMaterial({
-      baseColorHex: '#dfd7c8',
-      pocheColorHex: '#1e293b',
-      rimColorHex: '#d49a3a',
-      rimWidth: 0.16,
+      baseColorHex: '#2c211b',
+      pocheColorHex: '#18110d',
+      rimColorHex: '#e6a944',
+      rimWidth: 0.22,
     }),
   );
   sectionController.registerCutawayMaterial(cutawayDrumMat);
 
-  const cutawayDrumGeo = registry.track(new THREE.CylinderGeometry(4.02, 4.18, 0.56, 32));
+  const cutawayDrumGeo = registry.track(new THREE.CylinderGeometry(4.02, 4.18, 0.86, 48));
   const cutawayDrum = new THREE.Mesh(cutawayDrumGeo, cutawayDrumMat);
-  cutawayDrum.position.y = -2.40;
+  cutawayDrum.position.y = -2.42;
   cutawayDrum.receiveShadow = true;
   cutawayDrum.castShadow = true;
   plinthGroup.add(cutawayDrum);
 
-  // Sunlit Oak Archival Cartography Table Top (uses SectionCutawayGLSL companion cap or hides in cutaway!)
-  const oakDeckGeo = registry.track(new THREE.CylinderGeometry(3.88, 3.96, 0.14, 32));
+  // Archival Cartography Table Top (hides cleanly in Cutaway mode to open the full grounding vault!)
+  const oakDeckGeo = registry.track(new THREE.CylinderGeometry(3.88, 3.96, 0.14, 48));
   applyWorldBoxUVs(oakDeckGeo, 0.42);
   const oakDeckMesh = new THREE.Mesh(oakDeckGeo, oakDeckMat);
   oakDeckMesh.position.y = -2.07;
@@ -472,20 +484,20 @@ export function buildArchiveObservatory(
   plinthGroup.add(oakDeckMesh);
 
   // Recessed Optical Metrology Calibration Bed (binds OpticalBreadboard PBR stack)
-  const opticalBedGeo = registry.track(new THREE.CylinderGeometry(3.32, 3.36, 0.06, 32));
+  const opticalBedGeo = registry.track(new THREE.CylinderGeometry(3.32, 3.36, 0.06, 48));
   const opticalBedMesh = new THREE.Mesh(opticalBedGeo, opticalBedMat);
   opticalBedMesh.position.y = -1.98;
   opticalBedMesh.receiveShadow = true;
   plinthGroup.add(opticalBedMesh);
 
   // Chamfered Brushed-Titanium & Gold Plinth Bezels
-  const outerBezelGeo = registry.track(new THREE.TorusGeometry(3.92, 0.068, 14, 48));
+  const outerBezelGeo = registry.track(new THREE.TorusGeometry(3.92, 0.072, 16, 72));
   outerBezelGeo.rotateX(Math.PI / 2);
   const outerBezel = new THREE.Mesh(outerBezelGeo, titaniumMat);
   outerBezel.position.y = -2.01;
   plinthGroup.add(outerBezel);
 
-  const innerBrassBezelGeo = registry.track(new THREE.TorusGeometry(3.35, 0.036, 12, 48));
+  const innerBrassBezelGeo = registry.track(new THREE.TorusGeometry(3.35, 0.042, 14, 72));
   innerBrassBezelGeo.rotateX(Math.PI / 2);
   const innerBrassBezel = new THREE.Mesh(innerBrassBezelGeo, brassMat);
   innerBrassBezel.position.y = -1.96;
@@ -496,38 +508,96 @@ export function buildArchiveObservatory(
   plinthGroup.add(internalVaultGroup);
 
   const bladeCount = 32;
-  const bladeGeo = registry.track(new THREE.BoxGeometry(0.12, 0.42, 0.62));
+  const bladeGeo = registry.track(new THREE.BoxGeometry(0.16, 0.72, 0.76));
   const bladeMat = registry.track(
     new THREE.MeshStandardMaterial({
-      color: '#1d4ed8',
-      emissive: '#1e40af',
-      emissiveIntensity: 0.45,
-      roughness: 0.25,
-      metalness: 0.72,
+      color: '#e2a84b',
+      emissive: '#d97724',
+      emissiveIntensity: 0.65,
+      roughness: 0.24,
+      metalness: 0.76,
     }),
   );
   const bladeInst = new THREE.InstancedMesh(bladeGeo, bladeMat, bladeCount);
+  const bladeCapGeo = registry.track(new THREE.BoxGeometry(0.10, 0.14, 0.80));
+  const bladeCapMat = registry.track(
+    new THREE.MeshStandardMaterial({
+      color: '#fde68a',
+      emissive: '#f59e0b',
+      emissiveIntensity: 0.95,
+      roughness: 0.18,
+      metalness: 0.45,
+    }),
+  );
+  const bladeCapInst = new THREE.InstancedMesh(bladeCapGeo, bladeCapMat, bladeCount);
   const bladeColor = new THREE.Color();
   for (let i = 0; i < bladeCount; i++) {
     const a = (i / bladeCount) * Math.PI * 2;
-    const r = i % 2 === 0 ? 2.42 : 1.58;
-    dummy.position.set(Math.cos(a) * r, -2.42, Math.sin(a) * r);
+    const r = i % 2 === 0 ? 2.52 : 1.66;
+    const hScale = 0.82 + (i % 4) * 0.12;
+    dummy.position.set(Math.cos(a) * r, -2.32, Math.sin(a) * r);
     dummy.rotation.set(0, -a + Math.PI / 2, 0);
-    dummy.scale.set(1, 0.72 + (i % 4) * 0.14, 1);
+    dummy.scale.set(1, hScale, 1);
     dummy.updateMatrix();
     bladeInst.setMatrixAt(i, dummy.matrix);
-    bladeColor.set(i % 3 === 0 ? '#d97706' : i % 3 === 1 ? '#1d4ed8' : '#059669');
+
+    dummy.position.set(Math.cos(a) * r, -2.32 + 0.36 * hScale + 0.06, Math.sin(a) * r);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    bladeCapInst.setMatrixAt(i, dummy.matrix);
+
+    bladeColor.set(i % 3 === 0 ? '#e07238' : i % 3 === 1 ? '#e6b44c' : '#34d399');
     bladeInst.setColorAt(i, bladeColor);
+    bladeCapInst.setColorAt(i, bladeColor);
   }
   bladeInst.instanceMatrix.needsUpdate = true;
+  bladeCapInst.instanceMatrix.needsUpdate = true;
   if (bladeInst.instanceColor) bladeInst.instanceColor.needsUpdate = true;
-  internalVaultGroup.add(bladeInst);
+  if (bladeCapInst.instanceColor) bladeCapInst.instanceColor.needsUpdate = true;
+  internalVaultGroup.add(bladeInst, bladeCapInst);
 
-  // Central Faithfulness Entailment Spindle inside Cutaway Vault
-  const coreSpindleGeo = registry.track(new THREE.CylinderGeometry(0.46, 0.58, 0.52, 24));
+  // Monumental Lathed Brass Faithfulness Entailment Spindle + Twin Luminous Gyro Rings inside Cutaway Vault
+  const spindleProfile = [
+    new THREE.Vector2(0.01, -0.44),
+    new THREE.Vector2(0.84, -0.44),
+    new THREE.Vector2(0.78, -0.28),
+    new THREE.Vector2(0.62, -0.20),
+    new THREE.Vector2(0.68, -0.06),
+    new THREE.Vector2(0.52, 0.06),
+    new THREE.Vector2(0.60, 0.20),
+    new THREE.Vector2(0.42, 0.34),
+    new THREE.Vector2(0.46, 0.46),
+    new THREE.Vector2(0.24, 0.56),
+    new THREE.Vector2(0.01, 0.62),
+  ];
+  const coreSpindleGeo = registry.track(new THREE.LatheGeometry(spindleProfile, 40));
   const coreSpindle = new THREE.Mesh(coreSpindleGeo, brassMat);
-  coreSpindle.position.y = -2.42;
+  coreSpindle.position.y = -2.26;
   internalVaultGroup.add(coreSpindle);
+
+  const spindleGlowMat = registry.track(
+    new THREE.MeshStandardMaterial({
+      color: '#fde68a',
+      emissive: '#f59e0b',
+      emissiveIntensity: 1.05,
+      roughness: 0.16,
+      metalness: 0.62,
+    }),
+  );
+  const vaultGyroA = new THREE.Mesh(
+    registry.track(new THREE.TorusGeometry(0.96, 0.045, 16, 56)),
+    spindleGlowMat,
+  );
+  vaultGyroA.position.y = -2.14;
+  vaultGyroA.rotation.x = Math.PI * 0.42;
+
+  const vaultGyroB = new THREE.Mesh(
+    registry.track(new THREE.TorusGeometry(1.18, 0.032, 14, 56)),
+    brassMat,
+  );
+  vaultGyroB.position.y = -2.14;
+  vaultGyroB.rotation.x = -Math.PI * 0.38;
+  internalVaultGroup.add(vaultGyroA, vaultGyroB);
 
   // 4 Machined Brushed-Titanium Cantilevered Calibration Pylons bolted onto Plinth Flanges (Rule 4!)
   const pylonAngles = [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75];
@@ -594,8 +664,8 @@ export function buildArchiveObservatory(
     disc.renderOrder = 2 + layer;
     strataGroup.add(disc);
 
-    // Sculpted Chamfered Brass Perimeter Rim on each glass plane
-    const rimGeo = registry.track(new THREE.TorusGeometry(radius, 0.026, 10, 56));
+    // Sculpted Chamfered Brass Perimeter Bezel Rim on each engraved glass plane
+    const rimGeo = registry.track(new THREE.TorusGeometry(radius, 0.032, 18, 84));
     rimGeo.rotateX(Math.PI / 2);
     const rim = new THREE.Mesh(rimGeo, layer % 2 === 0 ? brassMat : titaniumMat);
     rim.position.y = y;
@@ -604,7 +674,7 @@ export function buildArchiveObservatory(
     // 4 Machined Cantilever Support Struts connecting each glass rim to the 4 outer pylons
     const armLen = Math.max(0.12, 3.74 - radius);
     for (const ang of pylonAngles) {
-      const armGeo = registry.track(new THREE.CylinderGeometry(0.016, 0.016, armLen, 8));
+      const armGeo = registry.track(new THREE.CylinderGeometry(0.018, 0.018, armLen, 10));
       armGeo.rotateZ(Math.PI / 2);
       const arm = new THREE.Mesh(armGeo, titaniumMat);
       const midR = radius + armLen * 0.5;
@@ -613,6 +683,27 @@ export function buildArchiveObservatory(
       strataGroup.add(arm);
     }
   }
+
+  // 128 Precision Brushed-Brass Vernier Graduation Pins riveted around all 4 HNSW glass rims (1 draw call!)
+  const vernierPerTier = 32;
+  const vernierGeo = registry.track(new THREE.BoxGeometry(0.028, 0.045, 0.14));
+  const vernierInst = new THREE.InstancedMesh(vernierGeo, brassMat, 4 * vernierPerTier);
+  let vIdx = 0;
+  for (let layer = 0; layer < 4; layer++) {
+    const r = HNSW_TIER_R[layer] - 0.04;
+    const y = HNSW_TIER_Y[layer] + 0.026;
+    for (let k = 0; k < vernierPerTier; k++) {
+      const a = (k / vernierPerTier) * Math.PI * 2;
+      const major = k % 4 === 0;
+      dummy.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
+      dummy.rotation.set(0, -a + Math.PI / 2, 0);
+      dummy.scale.set(major ? 1.5 : 0.85, major ? 1.35 : 0.85, major ? 1.4 : 0.85);
+      dummy.updateMatrix();
+      vernierInst.setMatrixAt(vIdx++, dummy.matrix);
+    }
+  }
+  vernierInst.instanceMatrix.needsUpdate = true;
+  strataGroup.add(vernierInst);
 
   // 7. Radiant L3 Query Beacon Astrolabe (Continuous Lofted LatheGeometry — Rule 1!)
   const beaconGroup = new THREE.Group();
@@ -765,7 +856,7 @@ export function buildArchiveObservatory(
   const rrfBeamMaterials: THREE.ShaderMaterial[] = [];
   const elevationRings: THREE.Mesh[] = [];
   let mappedNodes: MappedNodeInstance[] = [];
-  let currentLightingMode: ObservatoryLightingMode = 'daylight';
+  let currentLightingMode: ObservatoryLightingMode = 'obsidian';
   const beaconTargetPos = new THREE.Vector3(0, HNSW_TIER_Y[3] + 0.42, 0);
   const scratchColor = new THREE.Color();
 
@@ -797,23 +888,29 @@ export function buildArchiveObservatory(
     currentLightingMode = lightingMode;
     const isObsidian = lightingMode === 'obsidian';
 
-    // Dirty-checked PMREM environment swap (Rule 10!)
+    // Dirty-checked PMREM environment swap (Rule 10 + DARK #4 Espresso-Obsidian, Terracotta & Ivory-Gold!)
     if (isObsidian) {
       obsidianPmrem.applyToScene(scene, 1.0);
       scene.background = obsidianBg;
       fog.color.copy(obsidianBg);
-      fog.density = 0.022;
-      hemiLight.color.set('#3f5888');
-      hemiLight.groundColor.set('#14100d');
-      hemiLight.intensity = 0.56;
-      keyLight.color.set('#f6b274');
-      keyLight.intensity = 1.42;
-      rimLight.color.set('#60a5fa');
-      rimLight.intensity = 0.96;
-      backWallMat.color.set('#1c2436');
-      travertineWallMat.color.set('#2b2f3c');
-      cutawayDrumMat.uniforms.uBaseColor.value.set('#283042');
-      cutawayDrumMat.uniforms.uAmbientColor.value.set('#475569');
+      fog.density = 0.019;
+      hemiLight.color.set('#8a5a3c');
+      hemiLight.groundColor.set('#160e0a');
+      hemiLight.intensity = 0.85;
+      keyLight.color.set('#ffe4b8');
+      keyLight.intensity = 2.15;
+      rimLight.color.set('#f0a460');
+      rimLight.intensity = 1.12;
+      floorMat.color.set('#28201b');
+      backWallMat.color.set('#261a14');
+      travertineWallMat.color.set('#3d2a20');
+      oakDeckMat.color.set('#a8623b');
+      walnutSlatMat.color.set('#7a4326');
+      beaconCoreMat.color.set('#d99a2b');
+      beaconCoreMat.emissive.set('#f5b942');
+      beaconCoreMat.emissiveIntensity = 1.05;
+      cutawayDrumMat.uniforms.uBaseColor.value.set('#2c211b');
+      cutawayDrumMat.uniforms.uAmbientColor.value.set('#8f5432');
       renderer.toneMappingExposure = 1.12;
     } else {
       daylightPmrem.applyToScene(scene, 0.96);
@@ -827,19 +924,30 @@ export function buildArchiveObservatory(
       keyLight.intensity = 2.25;
       rimLight.color.set('#bfd8f8');
       rimLight.intensity = 0.85;
+      floorMat.color.set('#ffffff');
       backWallMat.color.set('#eef1f6');
       travertineWallMat.color.set('#f4f1ea');
+      oakDeckMat.color.set('#ffffff');
+      walnutSlatMat.color.set('#ffffff');
+      beaconCoreMat.color.set('#1d4ed8');
+      beaconCoreMat.emissive.set('#3b82f6');
+      beaconCoreMat.emissiveIntensity = 0.85;
       cutawayDrumMat.uniforms.uBaseColor.value.set('#dfd7c8');
       cutawayDrumMat.uniforms.uAmbientColor.value.set('#b6c8e0');
       renderer.toneMappingExposure = 1.04;
     }
 
-    // Hallucination-Guard Cutaway slices plinth drum + reveals glowing internal grounding matrix
-    sectionController.setCutaway(cutawayEnabled ? -2.36 : null);
+    // Hallucination-Guard Cutaway deeply slices plinth drum & elevates HNSW canopy to expose glowing vault!
+    sectionController.setCutaway(cutawayEnabled ? -2.68 : null);
+    sectionController.update(1.0, 9.0);
     oakDeckMesh.visible = !cutawayEnabled;
     opticalBedMesh.visible = !cutawayEnabled;
-    bladeMat.emissiveIntensity = cutawayEnabled ? 1.15 : 0.45;
+    internalVaultGroup.visible = cutawayEnabled;
+    bladeMat.emissiveIntensity = cutawayEnabled ? 1.35 : 0.65;
+    bladeCapMat.emissiveIntensity = cutawayEnabled ? 1.65 : 0.95;
+    spindleGlowMat.emissiveIntensity = cutawayEnabled ? 1.55 : 0.95;
     strataGroup.visible = showHnswLayers;
+    strataGroup.position.y = cutawayEnabled ? 0.72 : 0.0;
 
     // Update HNSW strata shader polarity & query sonar origin
     const qX = Math.max(-1.1, Math.min(1.1, snapshot.queryAnchor.x * 0.25));
@@ -849,11 +957,12 @@ export function buildArchiveObservatory(
     for (let i = 0; i < strataGlassMaterials.length; i++) {
       const mat = strataGlassMaterials[i];
       mat.uniforms.uDarkMode.value = isObsidian ? 1.0 : 0.0;
+      mat.uniforms.uOpacity.value = cutawayEnabled ? 0.06 : 0.16 + i * 0.025;
       (mat.uniforms.uQueryOriginXZ.value as THREE.Vector2).set(qX, qZ);
       if (isObsidian) {
-        (mat.uniforms.uGlassTint.value as THREE.Color).set('#142038');
-        (mat.uniforms.uGridColor.value as THREE.Color).set('#60a5fa');
-        (mat.uniforms.uPulseColor.value as THREE.Color).set('#f59e0b');
+        (mat.uniforms.uGlassTint.value as THREE.Color).set('#261b15');
+        (mat.uniforms.uGridColor.value as THREE.Color).set('#e2a84b');
+        (mat.uniforms.uPulseColor.value as THREE.Color).set('#e06d38');
       } else {
         (mat.uniforms.uGlassTint.value as THREE.Color).set(i === 3 ? '#dbe6f7' : '#e6edf7');
         (mat.uniforms.uGridColor.value as THREE.Color).set(i === 3 ? '#1e3a8a' : '#3b598a');
@@ -862,14 +971,14 @@ export function buildArchiveObservatory(
     }
 
     // Cross-Encoder Spotlight cone positioning & active state
-    spotlightCone.visible = enableReranker;
+    spotlightCone.visible = enableReranker && !cutawayEnabled;
     spotlightCone.position.set(qX * 0.55, 0.42, qZ * 0.55);
     spotlightMat.uniforms.uActive.value = enableReranker ? 1.0 : 0.0;
     (spotlightMat.uniforms.uPrimaryColor.value as THREE.Color).set(
-      isObsidian ? '#38bdf8' : '#1d4ed8',
+      isObsidian ? '#e5a93c' : '#1d4ed8',
     );
     (spotlightMat.uniforms.uAccentColor.value as THREE.Color).set(
-      isObsidian ? '#f59e0b' : '#c27803',
+      isObsidian ? '#dc602e' : '#c27803',
     );
 
     // Map corpus nodes into InstancedMesh (non-poison nodes inside InstancedMesh, poison in dedicated thorn cluster)
@@ -928,9 +1037,9 @@ export function buildArchiveObservatory(
     if (showHnswLayers) {
       const linePositions: number[] = [];
       const lineColors: number[] = [];
-      const cL0 = new THREE.Color(isObsidian ? '#3b82f6' : '#476591');
-      const cL1 = new THREE.Color(isObsidian ? '#f59e0b' : '#b45309');
-      const cHop = new THREE.Color(isObsidian ? '#34d399' : '#047857');
+      const cL0 = new THREE.Color(isObsidian ? '#d99b43' : '#476591');
+      const cL1 = new THREE.Color(isObsidian ? '#e06d38' : '#b45309');
+      const cHop = new THREE.Color(isObsidian ? '#fbbf24' : '#047857');
 
       for (const edge of snapshot.edges) {
         const a = posById.get(edge.sourceId);
@@ -1070,9 +1179,11 @@ export function buildArchiveObservatory(
     airlockMat.uniforms.uTime.value = t;
     poisonDomeMat.uniforms.uTime.value = t;
 
-    // Gentle hover breathing on internal vault spindle in cutaway mode
+    // Gentle hover rotation on internal vault entailment spindle & gyro rings
     if (currentLightingMode === 'obsidian' || !oakDeckMesh.visible) {
       coreSpindle.rotation.y = t * 0.45;
+      vaultGyroA.rotation.z = t * 0.65;
+      vaultGyroB.rotation.y = -t * 0.52;
     }
   };
 

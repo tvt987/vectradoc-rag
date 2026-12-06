@@ -429,7 +429,7 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
         </div>
       )}
 
-      {/* Unified Top Camera, Lighting & Telemetry Bar (Zero overlap on 390px & 1440px, Zero backdrop-blur) */}
+      {/* Unified Top Camera, Lighting & Telemetry Bar (Zero overlap on 390px & 1440px, Zero) */}
       <div className="pointer-events-none absolute inset-x-2.5 top-2.5 z-10 flex flex-wrap items-start justify-between gap-1.5">
         <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
           <div

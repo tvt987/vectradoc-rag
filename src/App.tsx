@@ -35,6 +35,8 @@ import type {
 const HnswObservatoryStage = lazy(() => import('./components/HnswObservatoryStage'));
 // Single deferred workbench-deep chunk (mounted strictly AFTER initial hero paint!)
 const DeepWorkbench = lazy(() => import('./components/DeepWorkbench'));
+// Lazy-loaded interactive 4-file Engineering Documentation Dossier Reader
+const ProjectDocsDrawer = lazy(() => import('./components/ProjectDocsDrawer'));
 
 const INITIAL_HERO_QUERY =
   'SLA p99 latency 45ms Con Cung 5,000 RPS concurrency Redis Lua ROWVERSION containment';
@@ -138,6 +140,7 @@ export function App() {
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (isEditableKeyboardTarget(e.target)) return;
+      if (document.querySelector('[data-testid="project-docs-drawer"]')) return;
 
       if (e.key === '?' || (e.shiftKey && e.key === '/')) {
         e.preventDefault();
@@ -456,6 +459,11 @@ export function App() {
         onPrint={() => window.print()}
         shortcutsOpen={shortcutsOpen}
         onToggleShortcuts={() => setShortcutsOpen((prev) => !prev)}
+        docsSlot={
+          <Suspense fallback={null}>
+            <ProjectDocsDrawer locale={locale} />
+          </Suspense>
+        }
       />
 
       {/* Primary Hero Band: 44px Collapsed Doc-Rail | >= 74% Unobstructed 3D Observatory | <= 316px Right RRF Studio */}

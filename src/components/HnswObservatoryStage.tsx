@@ -14,6 +14,20 @@ import {
   type ObservatoryLightingMode,
 } from '../scene/buildArchiveObservatory';
 import { SEMANTIC_CLUSTERS } from '../engines/vectorNebula3DEngine';
+import {
+  ARCHIVE_ACTIVITY_PHASES,
+  advanceArchiveDirector,
+  createArchiveDirectorState,
+  evaluateArchiveChoreography,
+  getArchivePhaseBadge,
+  getArchivePhaseLabel,
+  getArchivePhaseSpec,
+  getArchivePhaseSummary,
+  selectArchivePhase,
+  toggleArchiveAutoCycle,
+  type ArchiveActivityPhaseId,
+  type ArchiveDirectorState,
+} from '../engines/archiveActivityDirector';
 import type {
   Locale,
   NebulaChunkNode,
@@ -60,12 +74,18 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
 
   const [cameraPreset, setCameraPreset] = useState<ObservatoryCameraPreset>('hero');
   const [paused, setPaused] = useState(false);
+  const [activePhase, setActivePhase] = useState<ArchiveActivityPhaseId>('query-embed');
+  const [autoCycle, setAutoCycle] = useState(true);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [hoverCoords, setHoverCoords] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [webglError, setWebglError] = useState<string | null>(null);
 
   const pausedRef = useRef(false);
   pausedRef.current = paused;
+  const directorStateRef = useRef<ArchiveDirectorState>(
+    createArchiveDirectorState('query-embed', true),
+  );
+  const activePhaseRef = useRef<ArchiveActivityPhaseId>('query-embed');
 
   const runtimeRef = useRef<StudioStageRuntime | null>(null);
   const controllerRef = useRef<ArchiveObservatoryController | null>(null);
@@ -327,8 +347,17 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
         controls.target.lerpVectors(flight.fromTarget, flight.toTarget, ease);
         if (tRaw >= 1) flight.active = false;
       }
+      if (!pausedRef.current) {
+        const nextDirector = advanceArchiveDirector(directorStateRef.current, dt);
+        directorStateRef.current = nextDirector;
+        if (nextDirector.phase !== activePhaseRef.current) {
+          activePhaseRef.current = nextDirector.phase;
+          setActivePhase(nextDirector.phase);
+        }
+      }
+      const choreography = evaluateArchiveChoreography(directorStateRef.current);
       controls.update();
-      controller.updateFrame(dt, elapsedSec, pausedRef.current);
+      controller.updateFrame(dt, elapsedSec, pausedRef.current, choreography);
     });
 
     return () => {
@@ -405,6 +434,27 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
     }
     flyToPreset(preset);
   };
+
+  const handleSelectActivityPhase = (phase: ArchiveActivityPhaseId) => {
+    if (cutawayEnabled) {
+      onToggleCutaway();
+    }
+    const next = selectArchivePhase(directorStateRef.current, phase);
+    directorStateRef.current = next;
+    activePhaseRef.current = phase;
+    setActivePhase(phase);
+    setAutoCycle(false);
+    runtimeRef.current?.requestImmediateRender();
+  };
+
+  const handleToggleAutoCycle = () => {
+    const next = toggleArchiveAutoCycle(directorStateRef.current);
+    directorStateRef.current = next;
+    setAutoCycle(next.autoCycle);
+    runtimeRef.current?.requestImmediateRender();
+  };
+
+  const activePhaseSpec = getArchivePhaseSpec(activePhase);
 
   return (
     <section
@@ -591,83 +641,187 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
         </div>
       )}
 
-      {/* Bottom-Left Ultra-Clean Single-Line Architectural Legend */}
-      <div
-        className="pointer-events-none absolute bottom-3 left-3 z-10 hidden sm:flex items-center gap-3 rounded-lg border px-3 py-1.5 font-mono-code text-[10px]"
-        style={{ backgroundColor: hudBg, borderColor: hudBorder, color: hudText }}
-      >
-        {(['architecture', 'finance', 'security', 'governance'] as const).map((cid) => {
-          const swatch = isDark
-            ? CLUSTER_CRYSTAL_HEX[cid].obsidian
-            : CLUSTER_CRYSTAL_HEX[cid].daylight;
-          return (
-            <span key={cid} className="inline-flex items-center gap-1.5 whitespace-nowrap">
-              <span
-                className="w-2 h-2 rounded-sm shrink-0"
-                style={{ backgroundColor: swatch }}
-              />
-              <span>{SEMANTIC_CLUSTERS[cid].shortLabel}</span>
-            </span>
-          );
-        })}
-        <span style={{ color: hudMuted }}>|</span>
-        <span className="whitespace-nowrap" style={{ color: hudMuted }}>
-          α={snapshot.alpha.toFixed(2)} · {enableReranker ? 'Cross-Enc' : 'RRF'}
-        </span>
-      </div>
+      {/* Unified Bottom Dock: RAG Observatory Living Query Bar + Architectural Legend & Orbit Controls */}
+      <div className="pointer-events-none absolute inset-x-2.5 bottom-2.5 z-10 flex flex-col gap-1.5">
+        {/* Row 1: Interactive 4-Phase Living World RAG Activity Director Bar (Zero emojis, VI/EN) */}
+        <div
+          data-testid="living-query-director-bar"
+          role="group"
+          aria-label={locale === 'vi' ? 'Điều phối Truy xuất RAG Trực tiếp' : 'RAG Observatory Living Query Director'}
+          title={getArchivePhaseSummary(activePhase, locale)}
+          className="pointer-events-auto mx-auto max-w-full flex flex-wrap items-center justify-center gap-1 rounded-lg border px-1.5 py-1 text-[10px] sm:text-[10.5px] font-medium shadow-md"
+          style={{ backgroundColor: hudBg, borderColor: hudBorder, color: hudText }}
+        >
+          <span
+            data-testid="living-phase-badge"
+            className="hidden xl:inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded font-mono-code text-[9.5px] font-semibold tracking-wide whitespace-nowrap"
+            style={{ color: activePhaseSpec.accentHex }}
+          >
+            <span
+              className="w-1.5 h-1.5 rounded-full shrink-0"
+              style={{ backgroundColor: activePhaseSpec.accentHex }}
+            />
+            <span>{getArchivePhaseBadge(activePhase, locale)}</span>
+          </span>
 
-      {/* Bottom-Right Rule 12 Zoom + Orbit Controls (+ / - / Pause / Reset + Ctrl+Scroll hint) */}
-      <div
-        className="absolute bottom-3 right-3 z-10 inline-flex items-center gap-1 rounded-lg border p-1 font-mono-code text-[10.5px]"
-        style={{ backgroundColor: hudBg, borderColor: hudBorder, color: hudText }}
-      >
-        <button
-          type="button"
-          data-testid="stage-zoom-in-btn"
-          onClick={() => zoomCameraByFactor(0.84)}
-          className="px-2 py-0.5 rounded border cursor-pointer font-bold"
-          style={{ borderColor: hudBorder, color: hudText }}
-          aria-label="Zoom in"
-        >
-          +
-        </button>
-        <button
-          type="button"
-          data-testid="stage-zoom-out-btn"
-          onClick={() => zoomCameraByFactor(1.18)}
-          className="px-2 py-0.5 rounded border cursor-pointer font-bold"
-          style={{ borderColor: hudBorder, color: hudText }}
-          aria-label="Zoom out"
-        >
-          -
-        </button>
-        <button
-          type="button"
-          data-testid="stage-pause-btn"
-          onClick={() => {
-            setPaused((prev) => {
-              const next = !prev;
-              if (controlsRef.current) controlsRef.current.autoRotate = !next;
-              return next;
-            });
-          }}
-          className="px-2 py-0.5 rounded border cursor-pointer"
-          style={{ borderColor: hudBorder, color: hudText }}
-        >
-          {paused ? (locale === 'vi' ? 'Chạy' : 'Orbit') : (locale === 'vi' ? 'Dừng' : 'Pause')}
-        </button>
-        <button
-          type="button"
-          data-testid="nebula-reset-camera-btn"
-          onClick={() => handleSelectCamera('hero')}
-          className="px-2 py-0.5 rounded border cursor-pointer"
-          style={{ borderColor: hudBorder, color: hudText }}
-        >
-          {locale === 'vi' ? 'Đặt lại' : 'Reset'}
-        </button>
-        <span className="hidden md:inline px-1.5 text-[9.5px]" style={{ color: hudMuted }}>
-          Ctrl+Scroll
-        </span>
+          <span
+            className="hidden xl:inline-block w-px h-3.5 shrink-0"
+            style={{ backgroundColor: hudBorder }}
+          />
+
+          {ARCHIVE_ACTIVITY_PHASES.map((spec) => {
+            const isSelected = activePhase === spec.id;
+            return (
+              <button
+                key={spec.id}
+                type="button"
+                data-testid={`activity-phase-${spec.id}`}
+                aria-pressed={isSelected}
+                onClick={() => handleSelectActivityPhase(spec.id)}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border transition-colors cursor-pointer whitespace-nowrap"
+                style={{
+                  backgroundColor: isSelected ? activeBg : 'transparent',
+                  borderColor: isSelected ? spec.accentHex : 'transparent',
+                  color: isSelected ? '#FFFFFF' : hudText,
+                }}
+              >
+                <span
+                  className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full font-mono-code text-[8.5px] font-bold shrink-0"
+                  style={{
+                    backgroundColor: isSelected
+                      ? 'rgba(255, 255, 255, 0.22)'
+                      : isDark
+                        ? 'rgba(255, 255, 255, 0.08)'
+                        : 'rgba(15, 23, 42, 0.08)',
+                    color: isSelected ? '#FFFFFF' : spec.accentHex,
+                  }}
+                >
+                  {spec.stepNumber}
+                </span>
+                <span>{getArchivePhaseLabel(spec.id, locale)}</span>
+              </button>
+            );
+          })}
+
+          <span
+            className="w-px h-3.5 shrink-0"
+            style={{ backgroundColor: hudBorder }}
+          />
+
+          <button
+            type="button"
+            data-testid="activity-auto-toggle"
+            aria-pressed={autoCycle}
+            onClick={handleToggleAutoCycle}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-mono-code text-[9.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+            style={{
+              backgroundColor: autoCycle
+                ? isDark
+                  ? 'rgba(16, 185, 129, 0.20)'
+                  : 'rgba(6, 95, 70, 0.12)'
+                : 'transparent',
+              borderColor: autoCycle ? '#10B981' : hudBorder,
+              color: autoCycle ? (isDark ? '#6EE7B7' : '#065F46') : hudMuted,
+            }}
+          >
+            <svg
+              className="w-3 h-3 shrink-0"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M13 6.5A5.2 5.2 0 0 0 3.7 4.6" />
+              <path d="M3 2.5v2.4h2.4" />
+              <path d="M3 9.5a5.2 5.2 0 0 0 9.3 1.9" />
+              <path d="M13 13.5v-2.4h-2.4" />
+            </svg>
+            <span>{locale === 'vi' ? 'Tự động' : 'Auto'}</span>
+          </button>
+        </div>
+
+        {/* Row 2: Bottom-Left Architectural Legend + Bottom-Right Orbit/Zoom Controls */}
+        <div className="flex items-center justify-between gap-2">
+          <div
+            className="hidden md:flex items-center gap-2.5 rounded-lg border px-2.5 py-1 font-mono-code text-[10px]"
+            style={{ backgroundColor: hudBg, borderColor: hudBorder, color: hudText }}
+          >
+            {(['architecture', 'finance', 'security', 'governance'] as const).map((cid) => {
+              const swatch = isDark
+                ? CLUSTER_CRYSTAL_HEX[cid].obsidian
+                : CLUSTER_CRYSTAL_HEX[cid].daylight;
+              return (
+                <span key={cid} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <span
+                    className="w-2 h-2 rounded-sm shrink-0"
+                    style={{ backgroundColor: swatch }}
+                  />
+                  <span>{SEMANTIC_CLUSTERS[cid].shortLabel}</span>
+                </span>
+              );
+            })}
+            <span style={{ color: hudMuted }}>|</span>
+            <span className="whitespace-nowrap" style={{ color: hudMuted }}>
+              α={snapshot.alpha.toFixed(2)} · {enableReranker ? 'Cross-Enc' : 'RRF'}
+            </span>
+          </div>
+
+          <div
+            className="pointer-events-auto ml-auto inline-flex items-center gap-1 rounded-lg border p-1 font-mono-code text-[10.5px]"
+            style={{ backgroundColor: hudBg, borderColor: hudBorder, color: hudText }}
+          >
+            <button
+              type="button"
+              data-testid="stage-zoom-in-btn"
+              onClick={() => zoomCameraByFactor(0.84)}
+              className="px-2 py-0.5 rounded border cursor-pointer font-bold"
+              style={{ borderColor: hudBorder, color: hudText }}
+              aria-label="Zoom in"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              data-testid="stage-zoom-out-btn"
+              onClick={() => zoomCameraByFactor(1.18)}
+              className="px-2 py-0.5 rounded border cursor-pointer font-bold"
+              style={{ borderColor: hudBorder, color: hudText }}
+              aria-label="Zoom out"
+            >
+              -
+            </button>
+            <button
+              type="button"
+              data-testid="stage-pause-btn"
+              onClick={() => {
+                setPaused((prev) => {
+                  const next = !prev;
+                  if (controlsRef.current) controlsRef.current.autoRotate = !next;
+                  return next;
+                });
+              }}
+              className="px-2 py-0.5 rounded border cursor-pointer"
+              style={{ borderColor: hudBorder, color: hudText }}
+            >
+              {paused ? (locale === 'vi' ? 'Chạy' : 'Orbit') : (locale === 'vi' ? 'Dừng' : 'Pause')}
+            </button>
+            <button
+              type="button"
+              data-testid="nebula-reset-camera-btn"
+              onClick={() => handleSelectCamera('hero')}
+              className="px-2 py-0.5 rounded border cursor-pointer"
+              style={{ borderColor: hudBorder, color: hudText }}
+            >
+              {locale === 'vi' ? 'Đặt lại' : 'Reset'}
+            </button>
+            <span className="hidden lg:inline px-1.5 text-[9.5px]" style={{ color: hudMuted }}>
+              Ctrl+Scroll
+            </span>
+          </div>
+        </div>
       </div>
     </section>
   );

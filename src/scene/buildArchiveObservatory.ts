@@ -20,6 +20,12 @@ import {
   type PbrTextureStack,
   type RenderTier,
 } from '../graphics';
+import {
+  createArchiveDirectorState,
+  evaluateArchiveChoreography,
+  type ArchiveChoreographyFrame,
+} from '../engines/archiveActivityDirector';
+import { buildLivingArchiveActors } from './livingArchiveActors';
 import type { NebulaChunkNode, NebulaSceneSnapshot, SemanticClusterId } from '../types/rag';
 
 export type ObservatoryLightingMode = 'daylight' | 'obsidian';
@@ -31,8 +37,8 @@ export interface ObservatoryCameraTarget {
 }
 
 export const OBSERVATORY_CAMERA_PRESETS: Readonly<Record<ObservatoryCameraPreset, ObservatoryCameraTarget>> = {
-  hero: { position: [0.4, 3.55, 11.2], target: [0.0, 0.05, 0.0] },
-  'query-dive': { position: [3.2, 2.9, 5.9], target: [0.0, 0.85, 0.2] },
+  hero: { position: [-0.28, 3.20, 12.65], target: [-0.45, -0.28, 0.25] },
+  'query-dive': { position: [2.8, 2.75, 6.4], target: [-0.35, 0.55, 0.45] },
   'top-manifold': { position: [0.1, 10.6, 4.4], target: [0.0, -0.3, 0.0] },
   cutaway: { position: [0.45, 0.92, 4.85], target: [0.0, -2.18, 0.0] },
 };
@@ -70,7 +76,12 @@ export interface ArchiveObservatoryController {
     enableReranker: boolean;
     selectedNodeId: string | null;
   }) => void;
-  readonly updateFrame: (dt: number, elapsedSec: number, paused: boolean) => void;
+  readonly updateFrame: (
+    dt: number,
+    elapsedSec: number,
+    paused: boolean,
+    choreography?: ArchiveChoreographyFrame,
+  ) => void;
   readonly dispose: () => void;
 }
 
@@ -853,12 +864,30 @@ export function buildArchiveObservatory(
   const dynamicGroup = new THREE.Group();
   scene.add(dynamicGroup);
 
+  // Wave 18 Living World: Knowledge Architect, Illuminated Query Console, Retriever Probe & Citation Seal
+  const livingActors = buildLivingArchiveActors(registry, {
+    travertineWallMat,
+    oakDeckMat,
+    walnutSlatMat,
+    brassMat,
+    titaniumMat,
+  });
+  livingActors.rootGroup.traverse((obj) => {
+    if (obj instanceof THREE.Mesh) {
+      obj.userData.tvtHeroTarget = true;
+    }
+  });
+  scene.add(livingActors.rootGroup);
+
+  const defaultChoreography = evaluateArchiveChoreography(createArchiveDirectorState());
   const rrfBeamMaterials: THREE.ShaderMaterial[] = [];
   const elevationRings: THREE.Mesh[] = [];
   let mappedNodes: MappedNodeInstance[] = [];
   let currentLightingMode: ObservatoryLightingMode = 'obsidian';
+  let lastAppliedDimFactor = 0;
   const beaconTargetPos = new THREE.Vector3(0, HNSW_TIER_Y[3] + 0.42, 0);
   const scratchColor = new THREE.Color();
+  const dimDummy = new THREE.Object3D();
 
   const clearDynamicGroup = () => {
     rrfBeamMaterials.length = 0;
@@ -1145,10 +1174,49 @@ export function buildArchiveObservatory(
         elevationRings.push(selRing);
       }
     }
+
+    // Sync Wave 18 Living World actor waypoints & Top-K candidate crystal world positions
+    const rankedMapped = [...mappedNodes]
+      .filter((m) => m.node.rank !== null && !m.node.quarantined)
+      .sort((a, b) => (a.node.rank ?? 99) - (b.node.rank ?? 99));
+    const fallbackSorted = [...mappedNodes].sort((a, b) => b.node.finalScore - a.node.finalScore);
+    const topOrdered = rankedMapped.length >= 3 ? rankedMapped : fallbackSorted;
+    const topCandidateWorlds = topOrdered.slice(0, 4).map((m) => m.worldPos);
+
+    const l2Node = mappedNodes.find((m) => m.tier === 2) ?? topOrdered[0];
+    const l1Node =
+      mappedNodes.find((m) => m.tier === 1 && m.node.rank !== null) ??
+      mappedNodes.find((m) => m.tier === 1) ??
+      topOrdered[1];
+    const l0Node =
+      mappedNodes.find((m) => m.tier === 0 && m.node.rank !== null) ??
+      mappedNodes.find((m) => m.tier === 0) ??
+      topOrdered[2];
+
+    const hopWaypoints: THREE.Vector3[] = [
+      l2Node ? l2Node.worldPos : new THREE.Vector3(qX, HNSW_TIER_Y[2] + 0.28, qZ),
+      l1Node ? l1Node.worldPos : new THREE.Vector3(0.75, HNSW_TIER_Y[1] + 0.28, -0.35),
+      l0Node ? l0Node.worldPos : new THREE.Vector3(-0.95, HNSW_TIER_Y[0] + 0.28, 0.65),
+    ];
+
+    lastAppliedDimFactor = 0;
+    livingActors.syncTargets({
+      queryAnchorWorld: beaconTargetPos,
+      hopWaypoints,
+      topCandidateWorlds,
+      isObsidian,
+      cutawayEnabled,
+    });
   };
 
-  const updateFrame: ArchiveObservatoryController['updateFrame'] = (dt, elapsedSec, paused) => {
+  const updateFrame: ArchiveObservatoryController['updateFrame'] = (
+    dt,
+    elapsedSec,
+    paused,
+    choreography,
+  ) => {
     const t = paused ? 0 : elapsedSec;
+    const activeFrame = choreography ?? defaultChoreography;
     sectionController.update(dt, 9.0);
 
     // Smoothly glide Query Beacon toward active semantic anchor (zero allocations)
@@ -1167,6 +1235,28 @@ export function buildArchiveObservatory(
         elevationRings[i].rotation.z = elapsedSec * (i % 2 === 0 ? 0.75 : -0.65);
       }
     }
+
+    // Phase 3 Cross-Encoder Rerank emphasis: subtly recede low-score nodes while Top-3 shine
+    if (
+      mappedNodes.length > 0 &&
+      Math.abs(activeFrame.nonTopKDimFactor - lastAppliedDimFactor) > 0.03
+    ) {
+      lastAppliedDimFactor = activeFrame.nonTopKDimFactor;
+      for (let idx = 0; idx < mappedNodes.length; idx++) {
+        const m = mappedNodes[idx];
+        const isTop3 = m.node.rank !== null && m.node.rank <= 3 && !m.node.quarantined;
+        const dimMult = isTop3 ? 1 + lastAppliedDimFactor * 0.14 : 1 - lastAppliedDimFactor * 0.42;
+        dimDummy.position.copy(m.worldPos);
+        dimDummy.rotation.set(0, idx * 0.65, 0);
+        dimDummy.scale.setScalar(m.scale * dimMult);
+        dimDummy.updateMatrix();
+        chunkInstancedMesh.setMatrixAt(idx, dimDummy.matrix);
+      }
+      chunkInstancedMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // Update Wave 18 Living World Actors (Architect, Console, Probe, Cosine Beams & Citation Seal)
+    livingActors.update(dt, elapsedSec, paused, activeFrame);
 
     // Update all 5 active custom GLSL shader time uniforms
     for (let i = 0; i < strataGlassMaterials.length; i++) {
@@ -1196,6 +1286,7 @@ export function buildArchiveObservatory(
     syncState,
     updateFrame,
     dispose: () => {
+      livingActors.dispose();
       clearDynamicGroup();
       for (const stack of pbrStacks) stack.dispose();
     },

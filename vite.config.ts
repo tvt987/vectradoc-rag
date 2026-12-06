@@ -28,6 +28,7 @@ export default defineConfig({
             n.includes('/src/scene/') ||
             n.includes('/src/components/HnswObservatoryStage') ||
             n.includes('/src/components/Icons') ||
+            n.includes('/src/engines/archiveActivityDirector') ||
             n.includes('/src/engines/vectorNebula3DEngine') ||
             n.includes('/src/engines/ragSecurityRegressionEngine') ||
             n.includes('/src/engines/hybridRetrievalEngine') ||

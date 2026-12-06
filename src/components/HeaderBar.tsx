@@ -23,6 +23,7 @@ interface HeaderBarProps {
   onPrint: () => void;
   shortcutsOpen: boolean;
   onToggleShortcuts: () => void;
+  docsSlot?: React.ReactNode;
 }
 
 export const HeaderBar: React.FC<HeaderBarProps> = ({
@@ -39,6 +40,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onPrint,
   shortcutsOpen,
   onToggleShortcuts,
+  docsSlot,
 }) => {
   return (
     <header
@@ -113,8 +115,9 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         </span>
       </div>
 
-      {/* Right: Compact Controls (EN/VI, Theme, Shortcuts, A4 Print) */}
+      {/* Right: Compact Controls (Docs, EN/VI, Theme, Shortcuts, A4 Print) */}
       <div className="flex items-center gap-1.5 shrink-0">
+        {docsSlot}
         <div
           className="inline-flex rounded-md border p-0.5 text-[10.5px] font-mono-code font-semibold"
           style={{

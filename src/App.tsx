@@ -1,4 +1,13 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Suspense,
+  lazy,
+  startTransition,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { HeaderBar } from './components/HeaderBar';
 import { RightHeroInspector } from './components/RightHeroInspector';
 import { DocumentIcon, PlusDocIcon } from './components/Icons';
@@ -36,7 +45,8 @@ const HnswObservatoryStage = lazy(() => import('./components/HnswObservatoryStag
 // Single deferred workbench-deep chunk (mounted strictly AFTER initial hero paint!)
 const DeepWorkbench = lazy(() => import('./components/DeepWorkbench'));
 // Lazy-loaded interactive 4-file Engineering Documentation Dossier Reader
-const ProjectDocsDrawer = lazy(() => import('./components/ProjectDocsDrawer'));
+const preloadProjectDocsDrawer = () => import('./components/ProjectDocsDrawer');
+const ProjectDocsDrawer = lazy(preloadProjectDocsDrawer);
 
 const INITIAL_HERO_QUERY =
   'SLA p99 latency 45ms Con Cung 5,000 RPS concurrency Redis Lua ROWVERSION containment';
@@ -101,6 +111,13 @@ export function App() {
   const [evalReport, setEvalReport] = useState<EvalBenchmarkReport | null>(null);
   const [pasteModalOpen, setPasteModalOpen] = useState<boolean>(false);
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
+  const [docsOpen, setDocsOpen] = useState<boolean>(false);
+
+  // Wave 19 Zero-Lag Concurrent Deferral: keep sliders & search inputs 60 FPS while
+  // deferring non-urgent 3D HNSW manifold & deep workbench recomputations.
+  const deferredRetrievalConfig = useDeferredValue(retrievalConfig);
+  const deferredInjectPoison = useDeferredValue(injectPoison);
+  const deferredBlockInjections = useDeferredValue(blockInjections);
 
   const t = TRANSLATIONS[locale];
   const lightingMode = theme === 'dark' ? 'obsidian' : 'daylight';
@@ -109,12 +126,13 @@ export function App() {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
-  // Rule 5: Defer workbench-deep bundle fetch until AFTER initial hero paint (<= 4 T=0 chunks!)
+  // Rule 5: Defer workbench-deep & docs chunk fetch until AFTER initial hero paint (<= 2 T=0 eager chunks!)
   useEffect(() => {
     let timerId = 0;
     const rafId = requestAnimationFrame(() => {
       timerId = window.setTimeout(() => {
         setMountDeepWorkbench(true);
+        void preloadProjectDocsDrawer();
       }, 240);
     });
     return () => {
@@ -239,29 +257,32 @@ export function App() {
     }
   }, [hybridIndex, retrievalConfig, redactAnswers, blockInjections]);
 
-  // Live re-evaluate active extractive turn on parameter changes
+  // Live re-evaluate active extractive turn on deferred parameter changes (zero slider stutter!)
   useEffect(() => {
     if (!activeTurnId) return;
-    setTurns((prev) =>
-      prev.map((turn) => {
-        if (turn.id !== activeTurnId || turn.isStreaming) return turn;
-        const retrieval = retrieveHybrid(hybridIndex, turn.query, retrievalConfig);
-        if (turn.synthesisMode && turn.synthesisMode !== 'extractive') {
-          return { ...turn, retrieval };
-        }
-        const answer = synthesizeGroundedAnswer(turn.query, retrieval.results, {
-          enablePiiGuard: redactAnswers,
-          blockPromptInjection: blockInjections,
-        });
-        return { ...turn, retrieval, answer };
-      }),
-    );
-  }, [hybridIndex, retrievalConfig, redactAnswers, blockInjections, activeTurnId]);
+    startTransition(() => {
+      setTurns((prev) =>
+        prev.map((turn) => {
+          if (turn.id !== activeTurnId || turn.isStreaming) return turn;
+          const retrieval = retrieveHybrid(hybridIndex, turn.query, deferredRetrievalConfig);
+          if (turn.synthesisMode && turn.synthesisMode !== 'extractive') {
+            return { ...turn, retrieval };
+          }
+          const answer = synthesizeGroundedAnswer(turn.query, retrieval.results, {
+            enablePiiGuard: redactAnswers,
+            blockPromptInjection: deferredBlockInjections,
+          });
+          return { ...turn, retrieval, answer };
+        }),
+      );
+    });
+  }, [hybridIndex, deferredRetrievalConfig, redactAnswers, deferredBlockInjections, activeTurnId]);
 
   const activeTurn = useMemo(
     () => turns.find((turn) => turn.id === activeTurnId) ?? turns[turns.length - 1] ?? null,
     [turns, activeTurnId],
   );
+  const deferredActiveQuery = useDeferredValue(activeTurn?.query ?? INITIAL_HERO_QUERY);
 
   // Deterministic 3D HNSW Semantic Manifold Snapshot
   const baseSpace = useMemo(
@@ -271,24 +292,24 @@ export function App() {
 
   const observatorySnapshot = useMemo(
     () =>
-      evaluateNebulaQuery(baseSpace, hybridIndex, activeTurn?.query ?? INITIAL_HERO_QUERY, {
-        alpha: retrievalConfig.alpha,
-        topK: retrievalConfig.topK,
-        rrfK: retrievalConfig.rrfK,
-        enableReranker: retrievalConfig.enableReranker,
-        injectPoison,
-        redTeamShieldStrict: blockInjections,
+      evaluateNebulaQuery(baseSpace, hybridIndex, deferredActiveQuery, {
+        alpha: deferredRetrievalConfig.alpha,
+        topK: deferredRetrievalConfig.topK,
+        rrfK: deferredRetrievalConfig.rrfK,
+        enableReranker: deferredRetrievalConfig.enableReranker,
+        injectPoison: deferredInjectPoison,
+        redTeamShieldStrict: deferredBlockInjections,
       }),
     [
       baseSpace,
       hybridIndex,
-      activeTurn?.query,
-      retrievalConfig.alpha,
-      retrievalConfig.topK,
-      retrievalConfig.rrfK,
-      retrievalConfig.enableReranker,
-      injectPoison,
-      blockInjections,
+      deferredActiveQuery,
+      deferredRetrievalConfig.alpha,
+      deferredRetrievalConfig.topK,
+      deferredRetrievalConfig.rrfK,
+      deferredRetrievalConfig.enableReranker,
+      deferredInjectPoison,
+      deferredBlockInjections,
     ],
   );
 
@@ -304,38 +325,40 @@ export function App() {
   };
 
   const handleSubmitQuery = (query: string) => {
-    const retrieval = retrieveHybrid(hybridIndex, query, retrievalConfig);
-    const extractiveAnswer = synthesizeGroundedAnswer(query, retrieval.results, {
-      enablePiiGuard: redactAnswers,
-      blockPromptInjection: blockInjections,
-    });
-    const turnId = `turn-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setTurns((prev) => [
-      ...prev,
-      {
-        id: turnId,
-        timestamp: new Date().toISOString(),
-        query,
-        retrieval,
-        answer: extractiveAnswer,
-        synthesisMode: 'extractive',
-        isStreaming: false,
-      },
-    ]);
-    setActiveTurnId(turnId);
-    if (extractiveAnswer.citations.length > 0) {
-      const first = extractiveAnswer.citations[0];
-      setReaderDocId(first.docId);
-      setActiveHighlight({
-        docId: first.docId,
-        startOffset: first.startOffset,
-        endOffset: first.endOffset,
-        sentenceStartOffset: first.sentenceStartOffset,
-        sentenceEndOffset: first.sentenceEndOffset,
-        citationNumber: first.citationNumber,
-        heading: first.heading,
+    startTransition(() => {
+      const retrieval = retrieveHybrid(hybridIndex, query, retrievalConfig);
+      const extractiveAnswer = synthesizeGroundedAnswer(query, retrieval.results, {
+        enablePiiGuard: redactAnswers,
+        blockPromptInjection: blockInjections,
       });
-    }
+      const turnId = `turn-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      setTurns((prev) => [
+        ...prev,
+        {
+          id: turnId,
+          timestamp: new Date().toISOString(),
+          query,
+          retrieval,
+          answer: extractiveAnswer,
+          synthesisMode: 'extractive',
+          isStreaming: false,
+        },
+      ]);
+      setActiveTurnId(turnId);
+      if (extractiveAnswer.citations.length > 0) {
+        const first = extractiveAnswer.citations[0];
+        setReaderDocId(first.docId);
+        setActiveHighlight({
+          docId: first.docId,
+          startOffset: first.startOffset,
+          endOffset: first.endOffset,
+          sentenceStartOffset: first.sentenceStartOffset,
+          sentenceEndOffset: first.sentenceEndOffset,
+          citationNumber: first.citationNumber,
+          heading: first.heading,
+        });
+      }
+    });
   };
 
   const scrollToWorkbenchSection = (section?: WorkbenchSectionTab) => {
@@ -395,23 +418,35 @@ export function App() {
   };
 
   const handleToggleDocument = (docId: string) => {
-    setDocuments((prev) =>
-      prev.map((d) => (d.id === docId ? { ...d, enabled: !d.enabled } : d)),
-    );
+    startTransition(() => {
+      setDocuments((prev) =>
+        prev.map((d) => (d.id === docId ? { ...d, enabled: !d.enabled } : d)),
+      );
+    });
   };
 
   const handleDeleteDocument = (docId: string) => {
-    setDocuments((prev) => prev.filter((d) => d.id !== docId));
-    if (readerDocId === docId) {
-      setReaderDocId(null);
-      setActiveHighlight(null);
-    }
+    startTransition(() => {
+      setDocuments((prev) => prev.filter((d) => d.id !== docId));
+      if (readerDocId === docId) {
+        setReaderDocId(null);
+        setActiveHighlight(null);
+      }
+    });
   };
 
   const handleIngestDocument = (doc: CorpusDocument) => {
-    setDocuments((prev) => [doc, ...prev]);
-    setReaderDocId(doc.id);
-    setActiveHighlight(null);
+    startTransition(() => {
+      setDocuments((prev) => [doc, ...prev]);
+      setReaderDocId(doc.id);
+      setActiveHighlight(null);
+    });
+  };
+
+  const handleChunkingChange = (next: ChunkingConfig) => {
+    startTransition(() => {
+      setChunkingConfig(next);
+    });
   };
 
   const handleSelectReadDocument = (docId: string) => {
@@ -460,9 +495,53 @@ export function App() {
         shortcutsOpen={shortcutsOpen}
         onToggleShortcuts={() => setShortcutsOpen((prev) => !prev)}
         docsSlot={
-          <Suspense fallback={null}>
-            <ProjectDocsDrawer locale={locale} />
-          </Suspense>
+          <>
+            <button
+              type="button"
+              data-testid="project-docs-launcher"
+              aria-haspopup="dialog"
+              aria-expanded={docsOpen}
+              onMouseEnter={() => {
+                void preloadProjectDocsDrawer();
+              }}
+              onFocus={() => {
+                void preloadProjectDocsDrawer();
+              }}
+              onClick={() => setDocsOpen(true)}
+              title={
+                locale === 'vi'
+                  ? 'Mở Hồ Sơ Tài Liệu Kỹ Thuật (4 phần)'
+                  : 'Open Engineering Docs & Tech Dossier (4 files)'
+              }
+              className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-md border text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              style={{
+                backgroundColor: docsOpen ? 'var(--accent-burgundy)' : 'var(--accent-burgundy-soft)',
+                borderColor: docsOpen ? 'var(--accent-burgundy)' : 'var(--accent-burgundy-border)',
+                color: docsOpen ? '#FFFFFF' : 'var(--accent-burgundy)',
+              }}
+            >
+              <svg viewBox="0 0 20 20" fill="none" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
+                <path
+                  d="M10 5C8.5 3.9 6.2 3.5 3.25 4V15.5C6.2 15 8.5 15.4 10 16.5M10 5C11.5 3.9 13.8 3.5 16.75 4V15.5C13.8 15 11.5 15.4 10 16.5M10 5V16.5"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <span className="sm:hidden">{locale === 'vi' ? 'Tài Liệu' : 'Docs'}</span>
+              <span className="hidden sm:inline">{locale === 'vi' ? 'Tài Liệu Dự Án' : 'Docs & Tech'}</span>
+            </button>
+            {docsOpen && (
+              <Suspense fallback={null}>
+                <ProjectDocsDrawer
+                  locale={locale}
+                  initialOpen
+                  hideLauncher
+                  onRequestClose={() => setDocsOpen(false)}
+                />
+              </Suspense>
+            )}
+          </>
         }
       />
 
@@ -613,7 +692,7 @@ export function App() {
             chunks={chunks}
             hybridIndex={hybridIndex}
             chunkingConfig={chunkingConfig}
-            onChunkingChange={setChunkingConfig}
+            onChunkingChange={handleChunkingChange}
             retrievalConfig={retrievalConfig}
             onRetrievalConfigChange={setRetrievalConfig}
             totalIndexMs={totalIndexMs}

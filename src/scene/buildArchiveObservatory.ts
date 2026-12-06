@@ -238,7 +238,9 @@ export function buildArchiveObservatory(
   const keyLight = new THREE.DirectionalLight('#fff6e9', 2.25);
   keyLight.position.set(8.5, 13.5, 7.5);
   keyLight.castShadow = true;
-  const shadowSize = renderTier === 'high-gpu' ? 2048 : 512;
+  const shadowSize = renderTier === 'high-gpu' ? 1024 : 512;
+  renderer.shadowMap.type =
+    renderTier === 'high-gpu' ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap;
   keyLight.shadow.mapSize.set(shadowSize, shadowSize);
   keyLight.shadow.camera.near = 2;
   keyLight.shadow.camera.far = 36;

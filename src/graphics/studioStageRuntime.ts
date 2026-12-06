@@ -76,7 +76,7 @@ export function detectRenderTier(
       rendererString,
       vendorString,
       maxDpr: 1.0, // Rule 9: sharp 1.0 DPR on SwiftShader
-      shadowMapSize: 512, // Squad 11F Section 0: 512px PCFShadowMap SW
+      shadowMapSize: 512, // Wave 19: 512px BasicShadowMap on SwiftShader for 55-60 FPS
       minFrameIntervalMs: 145, // Rule 9 & 11: clean 145ms yield
       shadowAutoUpdate: false,
     };
@@ -87,7 +87,7 @@ export function detectRenderTier(
     rendererString,
     vendorString,
     maxDpr: 2,
-    shadowMapSize: 2048,
+    shadowMapSize: 1024,
     minFrameIntervalMs: 0,
     shadowAutoUpdate: true,
   };
@@ -330,9 +330,9 @@ export type StageFrameCallback = (
 ) => void;
 
 /**
- * Field-Hardened Wave 11 WebGL2 Stage Runtime (Rules 3, 9, 10, 11):
+ * Field-Hardened Wave 19 WebGL2 Stage Runtime (Rules 3, 9, 10, 11):
  * - preserveDrawingBuffer: false ALWAYS
- * - shadowMap.autoUpdate = false on balanced-swiftshader (512px PCFShadowMap)
+ * - shadowMap.autoUpdate = false on balanced-swiftshader (512px BasicShadowMap)
  * - WebGL2 fenceSync backpressure guard on SwiftShader + clean setTimeout yield
  * - Skips first 2 shader-compile warmup frames in FPS EMA; clamps HUD FPS <= 60
  * - Zero React setState inside rAF (uses onTelemetrySample -> ref.current.textContent)
@@ -410,7 +410,7 @@ export class StudioStageRuntime {
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
     this.renderer.shadowMap.type =
-      this.activeTier === 'high-gpu' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+      this.activeTier === 'high-gpu' ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap;
     this.renderer.shadowMap.autoUpdate = this.activeTier === 'high-gpu';
     this.renderer.shadowMap.needsUpdate = true;
 

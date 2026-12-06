@@ -28,6 +28,21 @@ import {
   type ArchiveActivityPhaseId,
   type ArchiveDirectorState,
 } from '../engines/archiveActivityDirector';
+import {
+  OBSERVATORY_TOUR_STOPS,
+  advanceObservatoryTour,
+  createObservatoryTourState,
+  evaluateObservatoryTourPose,
+  getTourStopCaption,
+  getTourStopShortLabel,
+  stopObservatoryTour,
+  toggleObservatoryTour,
+  type ObservatoryTourState,
+} from '../engines/observatoryTourDirector';
+import {
+  createRagAudioFoley,
+  type RagAudioFoleyEngine,
+} from '../engines/ragAudioFoley';
 import type {
   Locale,
   NebulaChunkNode,
@@ -76,6 +91,9 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
   const [paused, setPaused] = useState(false);
   const [activePhase, setActivePhase] = useState<ArchiveActivityPhaseId>('query-embed');
   const [autoCycle, setAutoCycle] = useState(true);
+  const [soundEnabled, setSoundEnabled] = useState(false);
+  const [tourActive, setTourActive] = useState(false);
+  const [tourStopIndex, setTourStopIndex] = useState(0);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [hoverCoords, setHoverCoords] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [webglError, setWebglError] = useState<string | null>(null);
@@ -86,6 +104,11 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
     createArchiveDirectorState('query-embed', true),
   );
   const activePhaseRef = useRef<ArchiveActivityPhaseId>('query-embed');
+  const tourStateRef = useRef<ObservatoryTourState>(createObservatoryTourState(false, 0));
+  const tourStopIndexRef = useRef<number>(0);
+  const foleyRef = useRef<RagAudioFoleyEngine | null>(null);
+  const tourPosScratchRef = useRef<THREE.Vector3>(new THREE.Vector3());
+  const tourTargetScratchRef = useRef<THREE.Vector3>(new THREE.Vector3());
 
   const runtimeRef = useRef<StudioStageRuntime | null>(null);
   const controllerRef = useRef<ArchiveObservatoryController | null>(null);
@@ -107,6 +130,10 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
   });
 
   const flyToPreset = useCallback((preset: ObservatoryCameraPreset) => {
+    if (tourStateRef.current.active) {
+      tourStateRef.current = stopObservatoryTour(tourStateRef.current);
+      setTourActive(false);
+    }
     setCameraPreset(preset);
     const cam = cameraRef.current;
     const ctrl = controlsRef.current;
@@ -209,6 +236,10 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
     runtimeRef.current = runtime;
     controllerRef.current = controller;
 
+    // Opt-in Procedural Web Audio Foley (strictly muted until explicit Sound toggle)
+    const foley = createRagAudioFoley();
+    foleyRef.current = foley;
+
     const canvas = runtime.renderer.domElement;
     const controls = new OrbitControls(camera, canvas);
     controls.enableDamping = true;
@@ -228,6 +259,10 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
     const onControlStart = () => {
       flightRef.current.active = false;
       controls.autoRotate = false;
+      if (tourStateRef.current.active) {
+        tourStateRef.current = stopObservatoryTour(tourStateRef.current);
+        setTourActive(false);
+      }
     };
     controls.addEventListener('start', onControlStart);
 
@@ -285,6 +320,11 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
       if (Math.hypot(ev.clientX - downX, ev.clientY - downY) > 7) return;
       const hit = pickNode(ev.clientX, ev.clientY);
       if (hit) {
+        if (tourStateRef.current.active) {
+          tourStateRef.current = stopObservatoryTour(tourStateRef.current);
+          setTourActive(false);
+        }
+        foleyRef.current?.playNodeInspect(hit.rank, hit.isPoison);
         onSelectNodeRef.current(hit);
         const mapped = controller.getMappedNodes().find((m) => m.node.id === hit.id);
         if (mapped) {
@@ -339,13 +379,49 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
     });
 
     runtime.start((dt, elapsedSec) => {
-      const flight = flightRef.current;
-      if (flight.active) {
-        const tRaw = Math.min(1, (performance.now() - flight.startMs) / flight.durationMs);
-        const ease = 1 - Math.pow(1 - tRaw, 3);
-        camera.position.lerpVectors(flight.fromPos, flight.toPos, ease);
-        controls.target.lerpVectors(flight.fromTarget, flight.toTarget, ease);
-        if (tRaw >= 1) flight.active = false;
+      const tourState = tourStateRef.current;
+      if (tourState.active) {
+        if (!pausedRef.current) {
+          const nextTour = advanceObservatoryTour(tourState, dt);
+          tourStateRef.current = nextTour;
+          if (nextTour.stopIndex !== tourStopIndexRef.current) {
+            tourStopIndexRef.current = nextTour.stopIndex;
+            setTourStopIndex(nextTour.stopIndex);
+            const landmark = OBSERVATORY_TOUR_STOPS[nextTour.stopIndex];
+            const syncedDir = selectArchivePhase(directorStateRef.current, landmark.linkedPhase);
+            directorStateRef.current = syncedDir;
+            activePhaseRef.current = landmark.linkedPhase;
+            setActivePhase(landmark.linkedPhase);
+            foleyRef.current?.playTourTransition(nextTour.stopIndex);
+          }
+        }
+        const pose = evaluateObservatoryTourPose(tourStateRef.current);
+        const tourPos = tourPosScratchRef.current.set(
+          pose.position[0],
+          pose.position[1],
+          pose.position[2],
+        );
+        const tourTarget = tourTargetScratchRef.current.set(
+          pose.target[0],
+          pose.target[1],
+          pose.target[2],
+        );
+        const blend =
+          runtime.renderTier === 'balanced-swiftshader'
+            ? 0.65
+            : 1 - Math.exp(-8.5 * Math.max(0.016, dt));
+        camera.position.lerp(tourPos, blend);
+        controls.target.lerp(tourTarget, blend);
+        controls.autoRotate = false;
+      } else {
+        const flight = flightRef.current;
+        if (flight.active) {
+          const tRaw = Math.min(1, (performance.now() - flight.startMs) / flight.durationMs);
+          const ease = 1 - Math.pow(1 - tRaw, 3);
+          camera.position.lerpVectors(flight.fromPos, flight.toPos, ease);
+          controls.target.lerpVectors(flight.fromTarget, flight.toTarget, ease);
+          if (tRaw >= 1) flight.active = false;
+        }
       }
       if (!pausedRef.current) {
         const nextDirector = advanceArchiveDirector(directorStateRef.current, dt);
@@ -356,6 +432,9 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
         }
       }
       const choreography = evaluateArchiveChoreography(directorStateRef.current);
+      if (!pausedRef.current) {
+        foleyRef.current?.syncChoreography(choreography.phase, choreography.phaseProgress);
+      }
       controls.update();
       controller.updateFrame(dt, elapsedSec, pausedRef.current, choreography);
     });
@@ -367,6 +446,8 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerleave', onPointerLeave);
       controls.removeEventListener('start', onControlStart);
+      foley.dispose();
+      foleyRef.current = null;
       controls.dispose();
       controller.dispose();
       runtime.dispose();
@@ -377,6 +458,10 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
     };
   }, []);
 
+  useEffect(() => {
+    foleyRef.current?.setSuspended(paused);
+  }, [paused]);
+
   const prevCutawayRef = useRef<boolean>(cutawayEnabled);
   useEffect(() => {
     if (prevCutawayRef.current === cutawayEnabled) return;
@@ -384,7 +469,8 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
     flyToPreset(cutawayEnabled ? 'cutaway' : 'hero');
   }, [cutawayEnabled, flyToPreset]);
 
-  // Sync live state changes cleanly to the persistent 3D scene (dirty-checked!)
+  // Sync live state changes cleanly to the persistent 3D scene (dirty-checked shadow rebake!)
+  const prevShadowKeyRef = useRef<string>('');
   useEffect(() => {
     const controller = controllerRef.current;
     const runtime = runtimeRef.current;
@@ -397,7 +483,11 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
       enableReranker,
       selectedNodeId,
     });
-    runtime.invalidateShadows();
+    const nextShadowKey = `${lightingMode}|${cutawayEnabled}|${showHnswLayers}|${enableReranker}|${snapshot.query}|${snapshot.alpha}|${snapshot.poisonStatus.injected}`;
+    if (nextShadowKey !== prevShadowKeyRef.current) {
+      prevShadowKeyRef.current = nextShadowKey;
+      runtime.invalidateShadows();
+    }
     runtime.requestImmediateRender();
   }, [snapshot, lightingMode, cutawayEnabled, showHnswLayers, enableReranker, selectedNodeId]);
 
@@ -414,17 +504,19 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
   const hudMuted = isDark ? '#BCA995' : '#475569';
   const activeBg = isDark ? '#C85A32' : '#1E3A8A';
 
-  const statusPillLabel = `${isDark ? (locale === 'vi' ? 'ĐÊM OBSIDIAN' : 'OBSIDIAN') : (locale === 'vi' ? 'SÁNG GALLERY' : 'DAYLIGHT')} · ${
-    cutawayEnabled
-      ? locale === 'vi'
-        ? 'MẶT CẮT LÕI'
-        : 'CUTAWAY CORE'
-      : cameraPreset === 'top-manifold'
-        ? 'MANIFOLD'
-        : cameraPreset === 'query-dive'
-          ? 'QUERY DIVE'
-          : 'HNSW L0–L3'
-  }`;
+  const statusPillLabel = tourActive
+    ? `${locale === 'vi' ? 'THAM QUAN' : 'TOUR'} ${tourStopIndex + 1}/${OBSERVATORY_TOUR_STOPS.length} · ${getTourStopShortLabel(tourStopIndex, locale).toUpperCase()}`
+    : `${isDark ? (locale === 'vi' ? 'ĐÊM OBSIDIAN' : 'OBSIDIAN') : (locale === 'vi' ? 'SÁNG GALLERY' : 'DAYLIGHT')} · ${
+        cutawayEnabled
+          ? locale === 'vi'
+            ? 'MẶT CẮT LÕI'
+            : 'CUTAWAY CORE'
+          : cameraPreset === 'top-manifold'
+            ? 'MANIFOLD'
+            : cameraPreset === 'query-dive'
+              ? 'QUERY DIVE'
+              : 'HNSW L0–L3'
+      }`;
 
   const handleSelectCamera = (preset: ObservatoryCameraPreset) => {
     if (preset === 'cutaway' && !cutawayEnabled) {
@@ -439,11 +531,16 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
     if (cutawayEnabled) {
       onToggleCutaway();
     }
+    if (tourStateRef.current.active) {
+      tourStateRef.current = stopObservatoryTour(tourStateRef.current);
+      setTourActive(false);
+    }
     const next = selectArchivePhase(directorStateRef.current, phase);
     directorStateRef.current = next;
     activePhaseRef.current = phase;
     setActivePhase(phase);
     setAutoCycle(false);
+    foleyRef.current?.playPhaseCue(phase);
     runtimeRef.current?.requestImmediateRender();
   };
 
@@ -451,6 +548,54 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
     const next = toggleArchiveAutoCycle(directorStateRef.current);
     directorStateRef.current = next;
     setAutoCycle(next.autoCycle);
+    runtimeRef.current?.requestImmediateRender();
+  };
+
+  const handleToggleSound = () => {
+    const foley = foleyRef.current;
+    if (!foley) return;
+    const nextEnabled = foley.toggle();
+    setSoundEnabled(nextEnabled);
+  };
+
+  const handleToggleTour = () => {
+    const next = toggleObservatoryTour(tourStateRef.current);
+    tourStateRef.current = next;
+    setTourActive(next.active);
+    if (next.active) {
+      flightRef.current.active = false;
+      if (cutawayEnabled) {
+        onToggleCutaway();
+      }
+      if (pausedRef.current) {
+        pausedRef.current = false;
+        setPaused(false);
+      }
+      if (controlsRef.current) {
+        controlsRef.current.autoRotate = false;
+      }
+      tourStopIndexRef.current = next.stopIndex;
+      setTourStopIndex(next.stopIndex);
+      const stop = OBSERVATORY_TOUR_STOPS[next.stopIndex];
+      const nextDir = selectArchivePhase(directorStateRef.current, stop.linkedPhase);
+      directorStateRef.current = nextDir;
+      activePhaseRef.current = stop.linkedPhase;
+      setActivePhase(stop.linkedPhase);
+      setAutoCycle(false);
+      if (
+        runtimeRef.current?.renderTier === 'balanced-swiftshader' &&
+        cameraRef.current &&
+        controlsRef.current
+      ) {
+        const pose = evaluateObservatoryTourPose(next);
+        cameraRef.current.position.set(pose.position[0], pose.position[1], pose.position[2]);
+        controlsRef.current.target.set(pose.target[0], pose.target[1], pose.target[2]);
+        controlsRef.current.update();
+      }
+      foleyRef.current?.playTourTransition(next.stopIndex);
+    } else if (controlsRef.current && cameraPreset === 'hero' && !pausedRef.current) {
+      controlsRef.current.autoRotate = true;
+    }
     runtimeRef.current?.requestImmediateRender();
   };
 
@@ -547,6 +692,107 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
             {locale === 'vi' ? 'Tối' : 'Espresso'}
           </button>
         </div>
+
+        {/* Opt-In Procedural Web Audio Foley (Muted by Default) & Guided Cinematic Tour */}
+        <div
+          className="inline-flex items-center gap-0.5 rounded-lg border p-0.5 text-[10.5px] sm:text-[11px] font-medium"
+          style={{ backgroundColor: hudBg, borderColor: hudBorder }}
+          role="group"
+          aria-label={locale === 'vi' ? 'Âm thanh & Tham quan 3D' : 'Observatory Audio and Guided Tour'}
+        >
+          <button
+            type="button"
+            data-testid="stage-sound-toggle"
+            aria-pressed={soundEnabled}
+            onClick={handleToggleSound}
+            title={
+              locale === 'vi'
+                ? 'Bật/Tắt âm thanh tổng hợp Web Audio cho bước nhảy HNSW & trích dẫn'
+                : 'Toggle opt-in Web Audio harmonic pulses for HNSW hops & citation chimes'
+            }
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+            style={{
+              backgroundColor: soundEnabled
+                ? isDark
+                  ? 'rgba(16, 185, 129, 0.24)'
+                  : 'rgba(6, 95, 70, 0.14)'
+                : 'transparent',
+              color: soundEnabled ? (isDark ? '#6EE7B7' : '#065F46') : hudText,
+            }}
+          >
+            <svg
+              className="w-3.5 h-3.5 shrink-0"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M2.5 6.2H5l3.2-2.7v9L5 9.8H2.5z" />
+              {soundEnabled ? (
+                <>
+                  <path d="M10.8 5.4a3.4 3.4 0 0 1 0 5.2" />
+                  <path d="M12.6 3.7a5.8 5.8 0 0 1 0 8.6" />
+                </>
+              ) : (
+                <path d="M10.6 6l3.4 4m0-4-3.4 4" />
+              )}
+            </svg>
+            <span>
+              {locale === 'vi'
+                ? soundEnabled
+                  ? 'Âm: Bật'
+                  : 'Âm: Tắt'
+                : soundEnabled
+                  ? 'Sound: ON'
+                  : 'Sound: OFF'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="stage-tour-toggle"
+            aria-pressed={tourActive}
+            onClick={handleToggleTour}
+            title={
+              tourActive
+                ? getTourStopCaption(tourStopIndex, locale)
+                : locale === 'vi'
+                  ? 'Bật/Tắt tham quan tự động 4 điểm nhấn của Đài Quan Sát HNSW'
+                  : 'Toggle Guided Cinematic Camera Tour across 4 observatory landmarks'
+            }
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+            style={{
+              backgroundColor: tourActive ? activeBg : 'transparent',
+              color: tourActive ? '#FFFFFF' : hudText,
+            }}
+          >
+            <svg
+              className="w-3.5 h-3.5 shrink-0"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="8" cy="8" r="5.5" />
+              <path d="M6.4 9.6l1.1-3.1 3.1-1.1-1.1 3.1z" />
+            </svg>
+            <span>
+              {locale === 'vi'
+                ? tourActive
+                  ? `Tour ${tourStopIndex + 1}/4`
+                  : 'Tham quan'
+                : tourActive
+                  ? `Tour ${tourStopIndex + 1}/4`
+                  : 'Tour'}
+            </span>
+          </button>
+        </div>
       </div>
 
       {/* Top-Right Compact Telemetry & Firewall Status Stack (Rule 3, 7 & 14!) */}
@@ -554,7 +800,8 @@ export const HnswObservatoryStage: React.FC<HnswObservatoryStageProps> = ({
         <div className="flex items-center gap-1.5">
           <span
             data-testid="stage-mode-pill"
-            className="hidden md:inline-flex px-2.5 py-1 rounded-md border font-mono-code text-[10px] font-semibold tracking-wide whitespace-nowrap"
+            title={tourActive ? getTourStopCaption(tourStopIndex, locale) : undefined}
+            className="hidden xl:inline-flex px-2.5 py-1 rounded-md border font-mono-code text-[10px] font-semibold tracking-wide whitespace-nowrap"
             style={{ backgroundColor: hudBg, borderColor: hudBorder, color: hudText }}
           >
             {statusPillLabel}

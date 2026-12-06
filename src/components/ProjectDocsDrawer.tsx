@@ -321,14 +321,27 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
 
 export interface ProjectDocsDrawerProps {
   locale?: Locale;
+  initialOpen?: boolean;
+  hideLauncher?: boolean;
+  onRequestClose?: () => void;
 }
 
-export const ProjectDocsDrawer: React.FC<ProjectDocsDrawerProps> = ({ locale = 'en' }) => {
-  const [isOpen, setIsOpen] = useState(false);
+export const ProjectDocsDrawer: React.FC<ProjectDocsDrawerProps> = ({
+  locale = 'en',
+  initialOpen = false,
+  hideLauncher = false,
+  onRequestClose,
+}) => {
+  const [isOpen, setIsOpen] = useState(initialOpen);
   const [activeTabIndex, setActiveTabIndex] = useState(0);
   const [copied, setCopied] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const wasOpenRef = useRef(false);
+
+  const handleClose = useCallback(() => {
+    setIsOpen(false);
+    onRequestClose?.();
+  }, [onRequestClose]);
 
   const activeDoc = PROJECT_DOCS[activeTabIndex] ?? PROJECT_DOCS[0];
   const parsed = useMemo(() => parseMarkdown(activeDoc.content), [activeDoc.content]);
@@ -360,12 +373,12 @@ export const ProjectDocsDrawer: React.FC<ProjectDocsDrawerProps> = ({ locale = '
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        setIsOpen(false);
+        handleClose();
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [isOpen]);
+  }, [isOpen, handleClose]);
 
   // Reset scroll to top on tab switch
   useEffect(() => {
@@ -420,7 +433,7 @@ export const ProjectDocsDrawer: React.FC<ProjectDocsDrawerProps> = ({ locale = '
             className="no-print fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6"
             style={{ backgroundColor: 'rgba(10, 8, 7, 0.72)' }}
             onClick={(e) => {
-              if (e.target === e.currentTarget) setIsOpen(false);
+              if (e.target === e.currentTarget) handleClose();
             }}
           >
             <div
@@ -521,7 +534,7 @@ export const ProjectDocsDrawer: React.FC<ProjectDocsDrawerProps> = ({ locale = '
                   <button
                     type="button"
                     data-testid="project-docs-close-btn"
-                    onClick={() => setIsOpen(false)}
+                    onClick={handleClose}
                     aria-label={vi ? 'Đóng tài liệu' : 'Close documentation drawer'}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border font-mono-code text-[11px] font-semibold cursor-pointer transition-colors"
                     style={{
@@ -897,31 +910,33 @@ export const ProjectDocsDrawer: React.FC<ProjectDocsDrawerProps> = ({ locale = '
 
   return (
     <>
-      <button
-        type="button"
-        data-testid="project-docs-launcher"
-        aria-haspopup="dialog"
-        aria-expanded={isOpen}
-        onClick={() => setIsOpen(true)}
-        title={vi ? 'Mở Hồ Sơ Tài Liệu Kỹ Thuật (4 phần)' : 'Open Engineering Docs & Tech Dossier (4 files)'}
-        className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-md border text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
-        style={{
-          backgroundColor: isOpen ? 'var(--accent-burgundy)' : 'var(--accent-burgundy-soft)',
-          borderColor: isOpen ? 'var(--accent-burgundy)' : 'var(--accent-burgundy-border)',
-          color: isOpen ? '#FFFFFF' : 'var(--accent-burgundy)',
-        }}
-      >
-        <svg viewBox="0 0 20 20" fill="none" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
-          <path
-            d="M10 5C8.5 3.9 6.2 3.5 3.25 4V15.5C6.2 15 8.5 15.4 10 16.5M10 5C11.5 3.9 13.8 3.5 16.75 4V15.5C13.8 15 11.5 15.4 10 16.5M10 5V16.5"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinejoin="round"
-          />
-        </svg>
-        <span className="sm:hidden">{vi ? 'Tài Liệu' : 'Docs'}</span>
-        <span className="hidden sm:inline">{vi ? 'Tài Liệu Dự Án' : 'Docs & Tech'}</span>
-      </button>
+      {!hideLauncher && (
+        <button
+          type="button"
+          data-testid="project-docs-launcher"
+          aria-haspopup="dialog"
+          aria-expanded={isOpen}
+          onClick={() => setIsOpen(true)}
+          title={vi ? 'Mở Hồ Sơ Tài Liệu Kỹ Thuật (4 phần)' : 'Open Engineering Docs & Tech Dossier (4 files)'}
+          className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-md border text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          style={{
+            backgroundColor: isOpen ? 'var(--accent-burgundy)' : 'var(--accent-burgundy-soft)',
+            borderColor: isOpen ? 'var(--accent-burgundy)' : 'var(--accent-burgundy-border)',
+            color: isOpen ? '#FFFFFF' : 'var(--accent-burgundy)',
+          }}
+        >
+          <svg viewBox="0 0 20 20" fill="none" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
+            <path
+              d="M10 5C8.5 3.9 6.2 3.5 3.25 4V15.5C6.2 15 8.5 15.4 10 16.5M10 5C11.5 3.9 13.8 3.5 16.75 4V15.5C13.8 15 11.5 15.4 10 16.5M10 5V16.5"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <span className="sm:hidden">{vi ? 'Tài Liệu' : 'Docs'}</span>
+          <span className="hidden sm:inline">{vi ? 'Tài Liệu Dự Án' : 'Docs & Tech'}</span>
+        </button>
+      )}
       {modalContent}
     </>
   );

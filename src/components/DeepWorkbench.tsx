@@ -1,20 +1,21 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import {
   CenterWorkspacePane,
   type ActiveHighlight,
 } from './CenterWorkspacePane';
-import ChunkingEvalLab from './ChunkingEvalLab';
-import CustomDocModal from './CustomDocModal';
-import EvalSuitePanel from './EvalSuitePanel';
-import KnowledgeGraphView from './KnowledgeGraphView';
 import { LeftCorpusPane } from './LeftCorpusPane';
-import RagSecurityRegressionLab from './RagSecurityRegressionLab';
 import {
   RightInspectorPane,
   type InspectorTab,
 } from './RightInspectorPane';
-import StrategyComparatorPanel from './StrategyComparatorPanel';
 import { CloseIcon, DownloadIcon, PrinterIcon } from './Icons';
+
+const ChunkingEvalLab = lazy(() => import('./ChunkingEvalLab'));
+const CustomDocModal = lazy(() => import('./CustomDocModal'));
+const EvalSuitePanel = lazy(() => import('./EvalSuitePanel'));
+const KnowledgeGraphView = lazy(() => import('./KnowledgeGraphView'));
+const RagSecurityRegressionLab = lazy(() => import('./RagSecurityRegressionLab'));
+const StrategyComparatorPanel = lazy(() => import('./StrategyComparatorPanel'));
 import { UTF8_BOM, triggerTextDownload } from '../engines/exportUtils';
 import type { HybridIndex } from '../engines/hybridRetrievalEngine';
 import type { Translations } from '../i18n/translations';
@@ -338,22 +339,24 @@ export const DeepWorkbench: React.FC<DeepWorkbenchProps> = ({
                 borderColor: 'var(--border-hairline)',
               }}
             >
-              <StrategyComparatorPanel
-                t={t}
-                hybridIndex={hybridIndex}
-                activeTurn={activeTurn}
-                retrievalConfig={retrievalConfig}
-                redactAnswers={redactAnswers}
-                blockInjections={blockInjections}
-                onApplyPreset={(alpha, enableReranker) =>
-                  onRetrievalConfigChange({
-                    ...retrievalConfig,
-                    alpha,
-                    enableReranker,
-                  })
-                }
-                onInspectRetrievedChunk={onInspectRetrievedChunk}
-              />
+              <Suspense fallback={<div className="p-6 text-xs font-mono-code" style={{ color: 'var(--ink-muted)' }}>Loading Strategy Comparator...</div>}>
+                <StrategyComparatorPanel
+                  t={t}
+                  hybridIndex={hybridIndex}
+                  activeTurn={activeTurn}
+                  retrievalConfig={retrievalConfig}
+                  redactAnswers={redactAnswers}
+                  blockInjections={blockInjections}
+                  onApplyPreset={(alpha, enableReranker) =>
+                    onRetrievalConfigChange({
+                      ...retrievalConfig,
+                      alpha,
+                      enableReranker,
+                    })
+                  }
+                  onInspectRetrievedChunk={onInspectRetrievedChunk}
+                />
+              </Suspense>
             </div>
           )}
 
@@ -365,12 +368,14 @@ export const DeepWorkbench: React.FC<DeepWorkbenchProps> = ({
                 borderColor: 'var(--border-hairline)',
               }}
             >
-              <ChunkingEvalLab
-                t={t}
-                documents={indexedDocuments}
-                retrievalConfig={retrievalConfig}
-                onInspectChunkSpan={handleInspectLabChunk}
-              />
+              <Suspense fallback={<div className="p-6 text-xs font-mono-code" style={{ color: 'var(--ink-muted)' }}>Loading Chunking Eval Lab...</div>}>
+                <ChunkingEvalLab
+                  t={t}
+                  documents={indexedDocuments}
+                  retrievalConfig={retrievalConfig}
+                  onInspectChunkSpan={handleInspectLabChunk}
+                />
+              </Suspense>
             </div>
           )}
 
@@ -382,12 +387,14 @@ export const DeepWorkbench: React.FC<DeepWorkbenchProps> = ({
                 borderColor: 'var(--border-hairline)',
               }}
             >
-              <KnowledgeGraphView
-                t={t}
-                documents={indexedDocuments}
-                chunks={chunks}
-                onInspectExcerpt={handleInspectGraphExcerpt}
-              />
+              <Suspense fallback={<div className="p-6 text-xs font-mono-code" style={{ color: 'var(--ink-muted)' }}>Loading Knowledge Graph...</div>}>
+                <KnowledgeGraphView
+                  t={t}
+                  documents={indexedDocuments}
+                  chunks={chunks}
+                  onInspectExcerpt={handleInspectGraphExcerpt}
+                />
+              </Suspense>
             </div>
           )}
 
@@ -430,7 +437,9 @@ export const DeepWorkbench: React.FC<DeepWorkbenchProps> = ({
                   borderColor: 'var(--border-hairline)',
                 }}
               >
-                <RagSecurityRegressionLab t={t} />
+                <Suspense fallback={<div className="p-6 text-xs font-mono-code" style={{ color: 'var(--ink-muted)' }}>Loading Security Regression Lab...</div>}>
+                  <RagSecurityRegressionLab t={t} />
+                </Suspense>
               </div>
               <div
                 className="rounded-xl border p-4"
@@ -439,11 +448,13 @@ export const DeepWorkbench: React.FC<DeepWorkbenchProps> = ({
                   borderColor: 'var(--border-hairline)',
                 }}
               >
-                <EvalSuitePanel
-                  t={t}
-                  evalReport={evalReport}
-                  onRunEvalBenchmark={onRunEvalBenchmark}
-                />
+                <Suspense fallback={<div className="p-6 text-xs font-mono-code" style={{ color: 'var(--ink-muted)' }}>Loading Eval Suite...</div>}>
+                  <EvalSuitePanel
+                    t={t}
+                    evalReport={evalReport}
+                    onRunEvalBenchmark={onRunEvalBenchmark}
+                  />
+                </Suspense>
               </div>
             </div>
           )}
@@ -513,12 +524,14 @@ export const DeepWorkbench: React.FC<DeepWorkbenchProps> = ({
 
       {/* Paste Custom Document Modal */}
       {pasteModalOpen && (
-        <CustomDocModal
-          t={t}
-          open={pasteModalOpen}
-          onClose={onClosePasteModal}
-          onIngest={onUploadDocument}
-        />
+        <Suspense fallback={null}>
+          <CustomDocModal
+            t={t}
+            open={pasteModalOpen}
+            onClose={onClosePasteModal}
+            onIngest={onUploadDocument}
+          />
+        </Suspense>
       )}
     </>
   );
